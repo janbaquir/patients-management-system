@@ -8,7 +8,10 @@ export function AppHeader({ showFaults, children }: { showFaults: boolean; child
   return (
     <header className="border-b bg-background">
       <div className="mx-auto flex h-14 max-w-7xl items-center gap-3 px-4 md:px-6">
-        <Link href={AppRoute.Patients} className="font-semibold tracking-tight">
+        <Link
+          href={AppRoute.Patients}
+          className="inline-flex h-11 items-center font-semibold tracking-tight md:h-auto"
+        >
           Patients
         </Link>
         {showFaults && <FaultsBadge />}

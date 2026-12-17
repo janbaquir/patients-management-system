@@ -80,9 +80,12 @@ export function PatientFormDialog({
   useEffect(() => {
     for (const error of serverErrors ?? []) {
       const name = FIELD_NAMES.has(error.field) ? (error.field as FieldSpec['name']) : 'root';
-      form.setError(name, { type: 'server', message: error.message }, { shouldFocus: true });
+      form.setError(name, { type: 'server', message: error.message });
     }
   }, [serverErrors, form]);
+  // setError can't focus yet (the inputs mount with the portal), so the dialog opens on the first
+  // field the server rejected.
+  const firstServerField = serverErrors?.find((e) => FIELD_NAMES.has(e.field))?.field;
 
   const { errors, isSubmitting } = form.formState;
   const copy = COPY[mode];
@@ -91,6 +94,11 @@ export function PatientFormDialog({
     <Dialog open onOpenChange={(open) => !open && onClose()}>
       <DialogContent
         className="sm:max-w-lg"
+        initialFocus={
+          firstServerField
+            ? () => document.getElementById(`${formId}-${firstServerField}`)
+            : undefined
+        }
         finalFocus={returnFocus ? () => returnFocus() : undefined}
       >
         <DialogHeader>
