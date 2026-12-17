@@ -8,10 +8,13 @@
   "scripts": {
     "dev": "pnpm -F @pms/contracts build && pnpm -r --parallel --filter \"./apps/*\" dev",
     "build": "pnpm -r build",
+    "format": "prettier --write . --ignore-path .gitignore --ignore-path .prettierignore --ignore-path .prettierignore.local",
+    "format:check": "prettier --check . --ignore-path .gitignore --ignore-path .prettierignore --ignore-path .prettierignore.local",
     "lint": "pnpm -r lint",
     "typecheck": "pnpm -r typecheck",
     "test": "pnpm -r test",
     "test:int": "pnpm -F @pms/api test:int",
+    "check": "pnpm -F @pms/contracts build && pnpm format:check && pnpm lint && pnpm typecheck && pnpm test",
     "db:up": "docker compose up -d --wait db",
     "prepare": "husky"
   },
@@ -20,7 +23,8 @@
     "@commitlint/config-conventional": "21.3.0",
     "husky": "9.1.7",
     "lint-staged": "17.7.0",
-    "prettier": "catalog:"
+    "prettier": "catalog:",
+    "prettier-plugin-tailwindcss": "0.8.1"
   },
   "lint-staged": {
     "*": "prettier --write --ignore-unknown"
