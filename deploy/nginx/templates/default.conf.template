@@ -1,0 +1,80 @@
+# Rendered by the image's envsubst at start. NGINX_ENVSUBST_FILTER limits it to PUBLIC_IP,
+# ACME_DIRECTORY and ACME_STATE_DIR, so NGINX's own $variables stay as they are.
+# Container ports: Compose publishes 80 as 9080, 443 as 9443 and 8080 as 127.0.0.1:9081.
+
+resolver 127.0.0.11 valid=10s ipv6=off;   # Docker DNS: follows web's IP and resolves the ACME directory
+# While web is being recreated its name is unknown and Docker forwards the query upstream; without
+# this a lookup can hang for the default 30 s and keep NGINX on the old address that long.
+resolver_timeout 5s;
+
+log_format json escape=json
+  '{"t":"$time_iso8601","s":$status,"m":"$request_method","u":"$uri","rt":$request_time,'
+  '"urt":"$upstream_response_time","rid":"$request_id","ip":"$remote_addr"}';   # $uri: no query strings
+
+acme_issuer le {
+  uri         ${ACME_DIRECTORY};
+  profile     shortlived require;          # IP certificates exist only in this profile (160 h)
+  state_path  ${ACME_STATE_DIR};           # one directory per issuer (staging, production) on the acme volume
+  accept_terms_of_service;                 # no contact: no email address in the config
+}
+
+limit_req_zone $binary_remote_addr zone=login:1m rate=10r/m;
+
+upstream web {
+  zone web 64k;
+  server web:9300 resolve;
+  keepalive 16;
+  keepalive_timeout 4s;        # under Node's 5 s keep-alive, so a request never lands on a socket Node just closed
+}
+
+server {                        # :80, published as 9080. The module answers the ACME challenge before this return runs.
+  listen 80 default_server;
+  server_tokens off;
+  access_log /dev/stdout json;
+  return 301 https://${PUBLIC_IP}:9443$request_uri;   # the literal IP and port, never $host
+}
+
+server {                        # :443, published as 9443. Must be the default server: IP clients send no SNI.
+  listen 443 ssl default_server;
+  http2 on;
+  server_name ${PUBLIC_IP};
+  server_tokens off;
+  access_log /dev/stdout json;
+
+  acme_certificate      le ${PUBLIC_IP} key=ecdsa:256;
+  ssl_certificate       $acme_certificate;
+  ssl_certificate_key   $acme_certificate_key;
+  ssl_certificate_cache max=2;
+
+  # Mozilla intermediate v6.0. No session tickets, no OCSP stapling (Let's Encrypt ended OCSP),
+  # no HSTS (browsers ignore it for an IP host).
+  ssl_protocols TLSv1.2 TLSv1.3;
+  ssl_ciphers ECDHE-ECDSA-AES128-GCM-SHA256:ECDHE-RSA-AES128-GCM-SHA256:ECDHE-ECDSA-AES256-GCM-SHA384:ECDHE-RSA-AES256-GCM-SHA384:ECDHE-ECDSA-CHACHA20-POLY1305:ECDHE-RSA-CHACHA20-POLY1305;
+  ssl_prefer_server_ciphers off;
+  ssl_session_timeout 1d;
+  ssl_session_cache shared:MozSSL:10m;
+  error_page 497 =301 https://${PUBLIC_IP}:9443$request_uri;   # plain HTTP sent to 9443
+
+  if ($host != "${PUBLIC_IP}") { return 444; }   # a foreign Host (scanners) gets no reply
+
+  set $client_ip $remote_addr;
+  set $fwd_proto https;
+  include /etc/nginx/snippets/proxy.conf;
+
+  location = /login {           # login is a Server Action posted to the /login page: a flood guard
+    limit_req zone=login burst=10 nodelay;
+    limit_req_status 429;
+    proxy_pass http://web;
+  }
+  location / { proxy_pass http://web; }
+}
+
+server {                        # on-box checks and the deploy smoke test; published on 127.0.0.1:9081 only
+  listen 8080;
+  server_tokens off;
+  access_log /dev/stdout json;
+  set $client_ip $remote_addr;
+  set $fwd_proto $scheme;
+  include /etc/nginx/snippets/proxy.conf;
+  location / { proxy_pass http://web; }
+}

@@ -1,0 +1,7 @@
+# Append to your crontab (keep your own lines): (crontab -l; cat deploy/crontab.example) | crontab -
+# flock -n stops a job overlapping itself. Logs live outside the checkout: mkdir -p ~/deploy/logs
+SHELL=/bin/bash
+PATH=/usr/local/bin:/usr/bin:/bin
+30 2 * * *   flock -n /tmp/pms-backup.lock "$HOME/deploy/pms/deploy/backup.sh"    >>"$HOME/deploy/logs/backup.log" 2>&1
+*/30 * * * * flock -n /tmp/pms-tls.lock    "$HOME/deploy/pms/deploy/tls-check.sh" >>"$HOME/deploy/logs/tls-check.log" 2>&1
+0 4 * * 0    docker builder prune -f --filter until=168h                            >>"$HOME/deploy/logs/prune.log" 2>&1
