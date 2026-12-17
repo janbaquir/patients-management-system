@@ -1,4 +1,5 @@
 import { Controller, Get, Header } from '@nestjs/common';
+import { Public } from '../auth/decorators.js';
 import { ProblemException } from '../common/problem.js';
 import { PrismaService } from '../database/prisma.service.js';
 
@@ -13,6 +14,7 @@ function withTimeout<T>(work: Promise<T>, ms: number): Promise<T> {
 }
 
 /** Liveness has no dependencies; readiness proves the database answers within a second. */
+@Public()
 @Controller('health')
 export class HealthController {
   constructor(private readonly prisma: PrismaService) {}

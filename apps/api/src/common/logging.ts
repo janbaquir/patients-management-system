@@ -26,6 +26,7 @@ export const loggingModule = () =>
   LoggerModule.forRootAsync({
     inject: [ConfigService],
     useFactory: (config: ConfigService<Env, true>): Params => ({
+      assignResponse: true, // the request line also carries userId and role after authentication
       pinoHttp: {
         level: config.get('LOG_LEVEL', { infer: true }),
         genReqId: requestId,
