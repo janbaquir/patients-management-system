@@ -1,3 +1,5 @@
+import { z } from 'zod';
+
 /** Every errorCode the API (and later the BFF) can return in a problem+json body. */
 export enum ErrorCode {
   ValidationFailed = 'validation_failed',
@@ -46,3 +48,15 @@ export interface Problem {
   requestId: string;
   errors?: FieldError[];
 }
+
+/** Parses a problem+json body (the web client validates every error it shows). */
+export const ProblemBody = z.object({
+  type: z.string(),
+  title: z.string(),
+  status: z.number().int(),
+  detail: z.string().optional(),
+  instance: z.string(),
+  errorCode: z.enum(ErrorCode),
+  requestId: z.string(),
+  errors: z.array(z.object({ field: z.string(), message: z.string() })).optional(),
+});
