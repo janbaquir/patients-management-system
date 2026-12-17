@@ -8,14 +8,23 @@ const DEFAULT_PHONE_COUNTRY: CountryCode = 'US';
 
 const PHONE_HINT = 'Enter a full phone number, with +country code if it is not a US number.';
 
+/** Invisible Unicode format characters (bidi marks, LRM) that contact apps add on copy. */
+const FORMAT_CHARACTERS = /\p{Cf}/gu;
+const PHONE_SEPARATORS = /[\s().-]/g;
+const INTERNATIONAL_PREFIX = '+';
+
 /**
- * "(415) 555-0123" → "+14155550123". Undefined when the input isn't a possible number on its own:
- * too short or long, a non-US national number without +country code, an extension, or extra text.
- * Without this check "020 7946 0958" would be saved as the bogus "+102079460958".
+ * "(415) 555-0123" → "+14155550123". A number typed with its +country code is the user's explicit
+ * choice: it is only stripped of separators and the API's E.164 rule judges it, so the form
+ * accepts exactly what the API accepts. A national number is read as US and must be possible on
+ * its own: undefined when it is too short or long, has an extension or extra text. Without that
+ * check "020 7946 0958" would be saved as the bogus "+102079460958".
  */
 export function toE164(raw: string): string | undefined {
+  const cleaned = raw.replace(FORMAT_CHARACTERS, '').trim();
+  if (cleaned.startsWith(INTERNATIONAL_PREFIX)) return cleaned.replace(PHONE_SEPARATORS, '');
   try {
-    const phone = parsePhoneNumberWithError(raw, {
+    const phone = parsePhoneNumberWithError(cleaned, {
       defaultCountry: DEFAULT_PHONE_COUNTRY,
       extract: false,
     });
