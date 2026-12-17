@@ -1,0 +1,85 @@
+# Every endpoint with the exact request bodies. Works with the VS Code REST Client and
+# JetBrains HTTP Client. Run the login first; the other requests reuse its token.
+# Local API: `pnpm dev` (the browser never calls it directly; the web app proxies /api/patients).
+
+@api = http://localhost:9301
+@token = {{login.response.body.token}}
+@id = {{create.response.body.id}}
+
+### Login (admin). Passwords are in apps/api/.env.example (SEED_ADMIN_PASSWORD).
+# @name login
+POST {{api}}/auth/login
+Content-Type: application/json
+
+{
+  "email": "admin@example.com",
+  "password": "<SEED_ADMIN_PASSWORD>"
+}
+
+### List: page 1, 10 per page, sorted by last name
+GET {{api}}/patients
+Authorization: Bearer {{token}}
+
+### List with every query parameter. Each search term must match (AND); each term may match
+### first name, last name or email; a term with 3+ digits also matches the phone digits.
+GET {{api}}/patients?page=1&limit=20&search=chen%20415&sortBy=dob&sortOrder=desc
+Authorization: Bearer {{token}}
+
+### Create (201 with a Location header). Exactly these 5 fields; anything else is a 400.
+# @name create
+POST {{api}}/patients
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{
+  "firstName": "Grace",
+  "lastName": "Hopper",
+  "email": "grace.hopper@example.com",
+  "phoneNumber": "+14155550123",
+  "dob": "1906-12-09"
+}
+
+### Read one
+GET {{api}}/patients/{{id}}
+Authorization: Bearer {{token}}
+
+### Update: a full replacement, same 5 fields
+PUT {{api}}/patients/{{id}}
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{
+  "firstName": "Grace",
+  "lastName": "Hopper",
+  "email": "grace.hopper@example.com",
+  "phoneNumber": "+14155550124",
+  "dob": "1906-12-09"
+}
+
+### Delete (200 with { "ok": true }; a second delete is a 404)
+DELETE {{api}}/patients/{{id}}
+Authorization: Bearer {{token}}
+
+### Errors are application/problem+json with errorCode and requestId.
+### 400: a server-owned field in the body names the key
+POST {{api}}/patients
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{
+  "id": "00000000-0000-4000-8000-000000000000",
+  "firstName": "Ada",
+  "lastName": "Lovelace",
+  "email": "ada@example.com",
+  "phoneNumber": "+14155550125",
+  "dob": "1990-12-10"
+}
+
+### 401: no token
+GET {{api}}/patients
+
+### Liveness (no database) and readiness (SELECT 1 with a timeout). Public.
+GET {{api}}/health/live
+
+###
+GET {{api}}/health/ready
