@@ -1,7 +1,6 @@
 # Build from the repo root: docker build -f apps/web/Dockerfile .
-ARG NODE_IMAGE=node:24.24.0-alpine
-
-FROM ${NODE_IMAGE} AS base
+# The base image is written out in each FROM line, so Dependabot can see and bump it.
+FROM node:24.24.0-alpine AS base
 ENV CI=true HUSKY=0 NEXT_TELEMETRY_DISABLED=1
 RUN npm i -g pnpm@12.29.0
 WORKDIR /repo
@@ -17,7 +16,7 @@ COPY apps/web apps/web
 RUN pnpm -F @pms/contracts build && pnpm -F @pms/web build
 
 # Next's standalone output: server.js plus only the traced node_modules.
-FROM ${NODE_IMAGE} AS runtime
+FROM node:24.24.0-alpine AS runtime
 ARG GIT_SHA=dev
 LABEL org.opencontainers.image.source="https://github.com/janbaquir/patients-management-system" \
       org.opencontainers.image.revision="${GIT_SHA}"
