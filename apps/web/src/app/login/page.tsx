@@ -1,6 +1,7 @@
 import type { Metadata } from 'next';
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
+import { APP_NAME } from '@/lib/app-name';
 import { LoginParam, LoginReason } from '@/lib/routes';
 import { LoginForm } from './login-form';
 
@@ -17,7 +18,7 @@ export default async function LoginPage({ searchParams }: PageProps<'/login'>) {
           <CardTitle>
             <h1 className="text-2xl font-semibold tracking-tight">Sign in</h1>
           </CardTitle>
-          <CardDescription>Patients management</CardDescription>
+          <CardDescription>{APP_NAME}</CardDescription>
         </CardHeader>
         <CardContent className="grid gap-4">
           {expired && (

@@ -2,6 +2,7 @@ import type { Metadata } from 'next';
 import { Geist_Mono, Inter } from 'next/font/google';
 import { ThemeProvider } from '@/components/theme-provider';
 import { Providers } from './providers';
+import { APP_NAME } from '@/lib/app-name';
 import { cn } from '@/lib/utils';
 import './globals.css';
 
@@ -9,7 +10,8 @@ const inter = Inter({ subsets: ['latin'], variable: '--font-sans' });
 const geistMono = Geist_Mono({ subsets: ['latin'], variable: '--font-geist-mono' });
 
 export const metadata: Metadata = {
-  title: { template: '%s · Patients', default: 'Patients' },
+  // Page title first, so tabs stay apart: "Patients · Patients Management System".
+  title: { template: `%s · ${APP_NAME}`, default: APP_NAME },
   description: 'Manage patient records.',
 };
 
