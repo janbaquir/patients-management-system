@@ -2,9 +2,19 @@
 
 A NestJS API (JWT auth, role-based access, a deliberately flaky data layer) and a Next.js web app that reaches it through its own backend-for-frontend.
 
-## Run locally
+## Run with Docker
 
-Needs Node 24, pnpm 12 and Docker (Postgres runs in Compose; the apps run on your machine).
+Needs only Docker. Builds both apps, migrates and seeds the database, and waits until everything is healthy:
+
+```bash
+git clone https://github.com/janbaquir/patients-management-system.git && cd patients-management-system
+cp .env.example .env
+docker compose up --build --wait   # web http://localhost:9300, API http://localhost:9301
+```
+
+## Run for development
+
+Needs Node 24, pnpm 12 and Docker (Postgres runs in Compose; the apps run on your machine with hot reload).
 
 ```bash
 git clone https://github.com/janbaquir/patients-management-system.git && cd patients-management-system
@@ -78,7 +88,7 @@ The core (everything above) took 3 h 38 min, from creating the repository to thi
 
 - **Stale-write protection** (ETag / If-Match): the last save wins today; the `version` column is ready.
 - **Frontend tests:** Vitest + Testing Library + MSW for the form and rollback, and a Playwright journey with an axe scan.
-- **Docker for the apps, hosting and CI/CD:** Compose runs Postgres only for now.
+- **Hosting and CI/CD:** added after the timebox (see the commit history).
 - **A card layout on phones and a session-expiry warning:** the table drops columns instead, and an expired session goes to login.
 
 ## Known limitations
