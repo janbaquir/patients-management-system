@@ -18,7 +18,10 @@ export interface DeletePatientDialogProps {
   patient: Patient;
   onConfirm: () => void;
   onClose: () => void;
+  /** Cancel or Escape: back to the control that opened the dialog. */
   returnFocus?: () => HTMLElement | null;
+  /** After Delete, when that control may be gone with the row. */
+  focusAfterDelete?: () => HTMLElement | null;
 }
 
 export function DeletePatientDialog({
@@ -26,14 +29,19 @@ export function DeletePatientDialog({
   onConfirm,
   onClose,
   returnFocus,
+  focusAfterDelete,
 }: DeletePatientDialogProps) {
+  const confirmed = useRef(false);
   // The safe choice gets focus, so Enter on open never deletes.
   const cancelRef = useRef<HTMLButtonElement>(null);
   return (
     <AlertDialog open onOpenChange={(open) => !open && onClose()}>
       <AlertDialogContent
         initialFocus={cancelRef}
-        finalFocus={returnFocus ? () => returnFocus() : undefined}
+        finalFocus={() => {
+          const target = confirmed.current ? (focusAfterDelete ?? returnFocus) : returnFocus;
+          return target?.() ?? true;
+        }}
       >
         <AlertDialogHeader>
           <AlertDialogTitle>Delete {fullName(patient)}?</AlertDialogTitle>
@@ -45,7 +53,14 @@ export function DeletePatientDialog({
           <AlertDialogCancel ref={cancelRef} className="h-11 md:h-9">
             Cancel
           </AlertDialogCancel>
-          <AlertDialogAction variant="destructive" className="h-11 md:h-9" onClick={onConfirm}>
+          <AlertDialogAction
+            variant="destructive"
+            className="h-11 md:h-9"
+            onClick={() => {
+              confirmed.current = true;
+              onConfirm();
+            }}
+          >
             Delete
           </AlertDialogAction>
         </AlertDialogFooter>

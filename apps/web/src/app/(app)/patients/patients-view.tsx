@@ -4,7 +4,7 @@ import type { Patient } from '@pms/contracts';
 import { Plus } from 'lucide-react';
 import { useCallback, useRef } from 'react';
 import { Button } from '@/components/ui/button';
-import { rowTrigger, usePatientEditor } from './patient-editor';
+import { ROW_ACTIONS_SELECTOR, rowTrigger, usePatientEditor } from './patient-editor';
 import { PatientsTable } from './patients-table';
 
 export function PatientsView() {
@@ -17,13 +17,15 @@ export function PatientsView() {
     (patient: Patient) => openEdit(patient, () => rowTrigger(patient.id)),
     [openEdit],
   );
-  // After a delete the row is gone: focus the next row's actions, else the previous, else Add.
+  // Cancel returns to the row's menu. After a delete the row is gone: focus the next row's
+  // actions, else the previous, else Add.
   const onDelete = useCallback(
     (patient: Patient) =>
       requestDelete({
         patient,
-        returnFocus: () => {
-          const triggers = [...document.querySelectorAll<HTMLElement>('[data-row-actions]')];
+        returnFocus: () => rowTrigger(patient.id),
+        focusAfterDelete: () => {
+          const triggers = [...document.querySelectorAll<HTMLElement>(ROW_ACTIONS_SELECTOR)];
           const index = triggers.findIndex((el) => el.dataset['rowActions'] === patient.id);
           return triggers[index + 1] ?? triggers[index - 1] ?? addButton.current;
         },

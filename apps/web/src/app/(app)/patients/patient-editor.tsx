@@ -45,7 +45,10 @@ interface Draft {
 
 interface PendingDelete {
   patient: Patient;
+  /** Cancel or Escape: back to where the user came from. */
   returnFocus?: FocusTarget;
+  /** After a confirmed delete, when the opener is gone (defaults to returnFocus). */
+  focusAfterDelete?: FocusTarget;
   /** Runs right after the user confirms (the details page leaves; the list stays). */
   onConfirmed?: () => void;
 }
@@ -99,8 +102,27 @@ function failureToast(message: string, error: unknown, retry: () => void) {
   });
 }
 
+export const ROW_ACTIONS_SELECTOR = '[data-row-actions]';
 export const rowTrigger = (id: string) =>
   document.querySelector<HTMLElement>(`[data-row-actions="${CSS.escape(id)}"]`);
+
+/** Frames to wait for a restored row to render before giving up on moving focus to it. */
+const FOCUS_RESTORE_FRAMES = 10;
+
+/**
+ * After a failed delete, focus the restored row, but only if the user hasn't moved on: focus is
+ * still on the page body or on a row's actions button (where the delete left it).
+ */
+function focusRestoredRow(id: string, framesLeft = FOCUS_RESTORE_FRAMES) {
+  requestAnimationFrame(() => {
+    const active = document.activeElement;
+    const untouched = !active || active === document.body || active.matches(ROW_ACTIONS_SELECTOR);
+    if (!untouched) return;
+    const trigger = rowTrigger(id);
+    if (trigger) trigger.focus();
+    else if (framesLeft > 0) focusRestoredRow(id, framesLeft - 1);
+  });
+}
 
 /**
  * Owns the create/edit/delete dialogs and the mutations behind them. It sits in the patients
@@ -118,9 +140,11 @@ export function PatientEditorProvider({
   const [draft, setDraft] = useState<Draft | null>(null);
   const [pendingDelete, setPendingDelete] = useState<PendingDelete | null>(null);
   const draftKey = useRef(0);
-  const create = useCreatePatient();
-  const update = useUpdatePatient();
-  const remove = useDeletePatient();
+  // mutateAsync, not mutate(vars, callbacks): the hooks share one observer per kind, and a second
+  // mutate() call drops the first call's callbacks. Each promise belongs to its own mutation.
+  const { mutateAsync: createAsync } = useCreatePatient();
+  const { mutateAsync: updateAsync } = useUpdatePatient();
+  const { mutateAsync: removeAsync } = useDeletePatient();
 
   const openDraft = useCallback((next: Omit<Draft, 'key'>) => {
     draftKey.current += 1;
@@ -129,66 +153,62 @@ export function PatientEditorProvider({
 
   const submitCreate = useCallback(
     function submit(input: PatientInput) {
-      create.mutate(input, {
-        onSuccess: (created) =>
+      createAsync(input).then(
+        (created) =>
           toast.success('Patient created', {
             action: { label: 'View', onClick: () => router.push(patientRoute(created.id)) },
           }),
-        onError: (error) => {
+        (error: unknown) => {
           const errors = formErrors(error);
           if (errors) openDraft({ mode: FormMode.Create, values: formValuesFrom(input), errors });
           else failureToast("Couldn't add the patient.", error, () => submit(input));
         },
-      });
+      );
     },
-    [create, openDraft, router],
+    [createAsync, openDraft, router],
   );
 
   const submitEdit = useCallback(
     function submit(patient: Patient, input: PatientInput, returnFocus?: FocusTarget) {
-      update.mutate(
-        { id: patient.id, input },
-        {
-          onSuccess: () => toast.success('Changes saved'),
-          onError: (error) => {
-            const errors = formErrors(error);
-            if (errors) {
-              openDraft({
-                mode: FormMode.Edit,
-                patient,
-                values: formValuesFrom(input),
-                errors,
-                returnFocus,
-              });
-            } else if (
-              error instanceof ApiError &&
-              error.status === (HttpStatus.NotFound as number)
-            ) {
-              toast.error('This patient no longer exists.');
-            } else {
-              failureToast("Couldn't save. Your changes were undone.", error, () =>
-                submit(patient, input, returnFocus),
-              );
-            }
-          },
+      updateAsync({ id: patient.id, input }).then(
+        () => toast.success('Changes saved'),
+        (error: unknown) => {
+          const errors = formErrors(error);
+          if (errors) {
+            openDraft({
+              mode: FormMode.Edit,
+              patient,
+              values: formValuesFrom(input),
+              errors,
+              returnFocus,
+            });
+          } else if (
+            error instanceof ApiError &&
+            error.status === (HttpStatus.NotFound as number)
+          ) {
+            toast.error('This patient no longer exists.');
+          } else {
+            failureToast("Couldn't save. Your changes were undone.", error, () =>
+              submit(patient, input, returnFocus),
+            );
+          }
         },
       );
     },
-    [update, openDraft],
+    [updateAsync, openDraft],
   );
 
   const confirmDelete = useCallback(
     function confirm(patient: Patient) {
-      remove.mutate(patient.id, {
-        onSuccess: () => toast.success(`${fullName(patient)} deleted`),
-        onError: (error) => {
+      removeAsync(patient.id).then(
+        () => toast.success(`${fullName(patient)} deleted`),
+        (error: unknown) => {
           failureToast("Couldn't delete. The patient was restored.", error, () => confirm(patient));
-          // The restored row renders on the next frame; put focus back on its menu button.
-          requestAnimationFrame(() => rowTrigger(patient.id)?.focus());
+          focusRestoredRow(patient.id);
         },
-      });
+      );
     },
-    [remove],
+    [removeAsync],
   );
 
   const editor = useMemo<PatientEditor>(
@@ -230,6 +250,7 @@ export function PatientEditorProvider({
         <DeletePatientDialog
           patient={pendingDelete.patient}
           returnFocus={pendingDelete.returnFocus}
+          focusAfterDelete={pendingDelete.focusAfterDelete}
           onClose={() => setPendingDelete(null)}
           onConfirm={() => {
             setPendingDelete(null);

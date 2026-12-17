@@ -21,37 +21,46 @@ export const patientMutationKeys = {
   delete: [...patientKeys.all, 'delete'] as const,
 };
 
-type ListSnapshot = [QueryKey, ListPatientsResponse | undefined][];
-interface Snapshot {
-  lists: ListSnapshot;
-  detail?: Patient;
-}
+type ListData = ListPatientsResponse | undefined;
 
-async function snapshotLists(qc: QueryClient): Promise<ListSnapshot> {
+/** Stops in-flight list refetches, so they can't overwrite the optimistic change. */
+async function cancelLists(qc: QueryClient) {
   await qc.cancelQueries({ queryKey: patientKeys.lists() });
-  return qc.getQueriesData<ListPatientsResponse>({ queryKey: patientKeys.lists() });
 }
 
-function restore(qc: QueryClient, snapshot: Snapshot | undefined, id?: string) {
-  if (!snapshot) return;
-  for (const [key, data] of snapshot.lists) qc.setQueryData(key, data);
-  if (id && snapshot.detail) qc.setQueryData(patientKeys.detail(id), snapshot.detail);
-}
-
-/** Refetch once the last patients mutation settles, so overlapping writes don't flicker. */
-async function settle(qc: QueryClient) {
+/**
+ * Refetch once the last patients mutation settles, so overlapping writes don't flicker. Not
+ * awaited: the mutation (and its toast) finishes when the server answers, not after the refetch.
+ */
+function settle(qc: QueryClient) {
   if (qc.isMutating({ mutationKey: patientKeys.all }) === 1) {
-    await qc.invalidateQueries({ queryKey: patientKeys.all });
+    void qc.invalidateQueries({ queryKey: patientKeys.all });
   }
+}
+
+const sameFields = (row: Patient, input: PatientInput) =>
+  (Object.keys(input) as (keyof PatientInput)[]).every((key) => row[key] === input[key]);
+
+// Each rollback undoes only its own change, so an older failing write can't revert newer ones.
+
+interface CreateContext {
+  tempId: string;
 }
 
 export function useCreatePatient() {
   const qc = useQueryClient();
+  const dropTemp = (tempId: string, saved?: Patient) =>
+    qc.setQueriesData<ListPatientsResponse>({ queryKey: patientKeys.lists() }, (old): ListData => {
+      if (!old?.data.some((p) => p.id === tempId)) return old;
+      return saved
+        ? { ...old, data: old.data.map((p) => (p.id === tempId ? saved : p)) }
+        : { ...old, data: old.data.filter((p) => p.id !== tempId), total: old.total - 1 };
+    });
   return useMutation({
     mutationKey: patientMutationKeys.create,
     mutationFn: (input: PatientInput) => createPatient(input),
-    onMutate: async (input): Promise<Snapshot> => {
-      const lists = await snapshotLists(qc);
+    onMutate: async (input): Promise<CreateContext> => {
+      await cancelLists(qc);
       const now = new Date().toISOString();
       const temp: Patient = {
         ...input,
@@ -69,9 +78,11 @@ export function useCreatePatient() {
           (old) => old && { ...old, data: [temp, ...old.data], total: old.total + 1 },
         );
       }
-      return { lists };
+      return { tempId: temp.id };
     },
-    onError: (_error, _input, snapshot) => restore(qc, snapshot),
+    // The real row replaces the temp one at once, so its link works before the refetch lands.
+    onSuccess: (saved, _input, context) => dropTemp(context.tempId, saved),
+    onError: (_error, _input, context) => context && dropTemp(context.tempId),
     onSettled: () => settle(qc),
   });
 }
@@ -81,27 +92,50 @@ export interface UpdateVariables {
   input: PatientInput;
 }
 
+interface UpdateContext {
+  before?: Patient;
+}
+
 export function useUpdatePatient() {
   const qc = useQueryClient();
   return useMutation({
     mutationKey: patientMutationKeys.update,
     mutationFn: ({ id, input }: UpdateVariables) => updatePatient(id, input),
-    onMutate: async ({ id, input }): Promise<Snapshot> => {
-      const lists = await snapshotLists(qc);
+    onMutate: async ({ id, input }): Promise<UpdateContext> => {
+      await cancelLists(qc);
       await qc.cancelQueries({ queryKey: patientKeys.detail(id) });
-      const detail = qc.getQueryData<Patient>(patientKeys.detail(id));
+      const before =
+        qc.getQueryData<Patient>(patientKeys.detail(id)) ??
+        qc
+          .getQueriesData<ListPatientsResponse>({ queryKey: patientKeys.lists() })
+          .flatMap(([, data]) => data?.data ?? [])
+          .find((p) => p.id === id);
       qc.setQueriesData<ListPatientsResponse>(
         { queryKey: patientKeys.lists() },
         (old) =>
           old && { ...old, data: old.data.map((p) => (p.id === id ? { ...p, ...input } : p)) },
       );
-      if (detail) qc.setQueryData(patientKeys.detail(id), { ...detail, ...input });
-      return { lists, detail };
+      qc.setQueryData<Patient>(patientKeys.detail(id), (old) => old && { ...old, ...input });
+      return { before };
     },
     onSuccess: (saved) => qc.setQueryData(patientKeys.detail(saved.id), saved),
-    onError: (_error, { id }, snapshot) => restore(qc, snapshot, id),
+    // Put the old values back only where the row still shows this edit (not a newer one).
+    onError: (_error, { id, input }, context) => {
+      const before = context?.before;
+      if (!before) return;
+      const revert = (p: Patient) => (p.id === id && sameFields(p, input) ? before : p);
+      qc.setQueriesData<ListPatientsResponse>(
+        { queryKey: patientKeys.lists() },
+        (old) => old && { ...old, data: old.data.map(revert) },
+      );
+      qc.setQueryData<Patient>(patientKeys.detail(id), (old) => old && revert(old));
+    },
     onSettled: () => settle(qc),
   });
+}
+
+interface DeleteContext {
+  removed: { key: QueryKey; index: number; row: Patient }[];
 }
 
 export function useDeletePatient() {
@@ -116,17 +150,35 @@ export function useDeletePatient() {
         }
         throw error;
       }),
-    onMutate: async (id): Promise<Snapshot> => {
-      const lists = await snapshotLists(qc);
-      qc.setQueriesData<ListPatientsResponse>({ queryKey: patientKeys.lists() }, (old) =>
-        old?.data.some((p) => p.id === id)
-          ? { ...old, data: old.data.filter((p) => p.id !== id), total: old.total - 1 }
-          : old,
-      );
-      return { lists };
+    onMutate: async (id): Promise<DeleteContext> => {
+      await cancelLists(qc);
+      const removed: DeleteContext['removed'] = [];
+      for (const [key, data] of qc.getQueriesData<ListPatientsResponse>({
+        queryKey: patientKeys.lists(),
+      })) {
+        const index = data?.data.findIndex((p) => p.id === id) ?? -1;
+        if (!data || index < 0) continue;
+        removed.push({ key, index, row: data.data[index] as Patient });
+        qc.setQueryData<ListPatientsResponse>(key, {
+          ...data,
+          data: data.data.filter((p) => p.id !== id),
+          total: data.total - 1,
+        });
+      }
+      return { removed };
     },
     onSuccess: (_result, id) => qc.removeQueries({ queryKey: patientKeys.detail(id) }),
-    onError: (_error, _id, snapshot) => restore(qc, snapshot),
+    // Re-insert the row where it was, in the lists that held it (unless it's back already).
+    onError: (_error, id, context) => {
+      for (const { key, index, row } of context?.removed ?? []) {
+        qc.setQueryData<ListPatientsResponse>(key, (old): ListData => {
+          if (!old || old.data.some((p) => p.id === id)) return old;
+          const data = [...old.data];
+          data.splice(Math.min(index, data.length), 0, row);
+          return { ...old, data, total: old.total + 1 };
+        });
+      }
+    },
     onSettled: () => settle(qc),
   });
 }
