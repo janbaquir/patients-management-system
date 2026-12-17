@@ -1,7 +1,7 @@
 'use client';
 
 import { zodResolver } from '@hookform/resolvers/zod';
-import type { FieldError as ApiFieldError, PatientInput } from '@pms/contracts';
+import { type FieldError as ApiFieldError, MIN_DOB_YEAR, type PatientInput } from '@pms/contracts';
 import { useEffect, useId } from 'react';
 import { type FieldPath, useForm } from 'react-hook-form';
 import { Button } from '@/components/ui/button';
@@ -71,10 +71,21 @@ const FIELDS: FieldSpec[] = [
     name: 'dob',
     label: 'Date of birth',
     type: 'date',
-    hint: 'From 1900 to today.',
+    hint: `From ${MIN_DOB_YEAR} to today.`,
   },
 ];
 const FIELD_NAMES = new Set<string>(FIELDS.map((f) => f.name));
+
+/** The RHF error type of a message the API sent back, as opposed to the form's own checks. */
+const SERVER_ERROR = 'server';
+
+/** Why the dialog is open again after a rejected save (400/409), or the usual note. */
+function describe(serverErrors: ApiFieldError[] | undefined): string {
+  if (!serverErrors?.length) return 'All fields are required.';
+  const fields = serverErrors.filter((e) => FIELD_NAMES.has(e.field)).length;
+  if (!fields) return "Couldn't save. Read the message below and try again.";
+  return `Couldn't save. Fix the highlighted ${fields === 1 ? 'field' : 'fields'} and try again.`;
+}
 
 /** Today as YYYY-MM-DD in the user's own time zone (the native date picker's max). */
 function localToday(): string {
@@ -111,14 +122,14 @@ export function PatientFormDialog({
   useEffect(() => {
     for (const error of serverErrors ?? []) {
       const name = FIELD_NAMES.has(error.field) ? (error.field as FieldSpec['name']) : 'root';
-      form.setError(name, { type: 'server', message: error.message });
+      form.setError(name, { type: SERVER_ERROR, message: error.message });
     }
   }, [serverErrors, form]);
   // setError can't focus yet (the inputs mount with the portal), so the dialog opens on the first
   // field the server rejected.
   const firstServerField = serverErrors?.find((e) => FIELD_NAMES.has(e.field))?.field;
 
-  const { errors, isSubmitting } = form.formState;
+  const { errors, dirtyFields, isSubmitted, isSubmitting } = form.formState;
   const copy = COPY[mode];
 
   return (
@@ -137,7 +148,7 @@ export function PatientFormDialog({
       >
         <DialogHeader>
           <DialogTitle>{copy.title}</DialogTitle>
-          <DialogDescription>All fields are required.</DialogDescription>
+          <DialogDescription>{describe(serverErrors)}</DialogDescription>
         </DialogHeader>
         <form
           id={formId}
@@ -147,7 +158,14 @@ export function PatientFormDialog({
         >
           <FieldGroup className="grid gap-4 md:grid-cols-2">
             {FIELDS.map((spec) => {
-              const error = errors[spec.name];
+              // A field shows its error once it was edited or the form submitted, or when the
+              // server rejected it: tabbing past a field or pressing Cancel never flags it.
+              const fieldError = errors[spec.name];
+              const error =
+                fieldError &&
+                (fieldError.type === SERVER_ERROR || isSubmitted || dirtyFields[spec.name])
+                  ? fieldError
+                  : undefined;
               const inputId = `${formId}-${spec.name}`;
               const errorId = `${inputId}-error`;
               const hintId = `${inputId}-hint`;
@@ -170,7 +188,14 @@ export function PatientFormDialog({
                     min={spec.type === 'date' ? DOB_MIN : undefined}
                     max={spec.type === 'date' ? localToday() : undefined}
                     className="h-11 text-base md:h-9 md:text-sm"
-                    {...form.register(spec.name)}
+                    {...form.register(spec.name, {
+                      // The server judged the old value (e.g. email taken): editing clears it.
+                      onChange: () => {
+                        if (form.getFieldState(spec.name).error?.type === SERVER_ERROR) {
+                          form.clearErrors(spec.name);
+                        }
+                      },
+                    })}
                   />
                   {spec.hint && <FieldDescription id={hintId}>{spec.hint}</FieldDescription>}
                   {error && <FieldError id={errorId}>{error.message}</FieldError>}

@@ -1,4 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import { LoginInput } from './auth.js';
+import { ValidationMessage } from './errors.js';
 import { ListPatientsQuery, PatientInput, SortField, SortOrder } from './patients.js';
 
 const valid = {
@@ -11,6 +13,9 @@ const valid = {
 
 const issueFields = (input: unknown) =>
   PatientInput.safeParse(input).error?.issues.map((i) => i.path.join('.')) ?? [];
+
+const issueMessages = (result: { error?: { issues: { message: string }[] } }) =>
+  result.error?.issues.map((i) => i.message) ?? [];
 
 describe('PatientInput', () => {
   afterEach(() => vi.useRealTimers());
@@ -36,6 +41,16 @@ describe('PatientInput', () => {
     expect(issueFields({ ...valid, email: 'not-an-email' })).toEqual(['email']);
   });
 
+  it('words a blank or bad email the same way for patients and sign-in', () => {
+    for (const parse of [
+      (email: string) => PatientInput.safeParse({ ...valid, email }),
+      (email: string) => LoginInput.safeParse({ email, password: 'x' }),
+    ]) {
+      expect(issueMessages(parse('  '))).toEqual([ValidationMessage.Required]);
+      expect(issueMessages(parse('grace@'))).toEqual([ValidationMessage.InvalidEmail]);
+    }
+  });
+
   it('requires E.164 phone numbers', () => {
     expect(issueFields({ ...valid, phoneNumber: '415-555-0123' })).toEqual(['phoneNumber']);
     expect(issueFields({ ...valid, phoneNumber: '+0123' })).toEqual(['phoneNumber']);
@@ -54,6 +69,9 @@ describe('PatientInput', () => {
     vi.useFakeTimers({ now: new Date('2026-12-17T12:00:00Z') });
     expect(PatientInput.safeParse({ ...valid, dob: '1900-01-01' }).success).toBe(true);
     expect(issueFields({ ...valid, dob: '1899-12-31' })).toEqual(['dob']);
+    expect(issueMessages(PatientInput.safeParse({ ...valid, dob: '1899-12-31' }))).toEqual([
+      'Must be in 1900 or later',
+    ]);
     expect(PatientInput.safeParse({ ...valid, dob: '2026-12-18' }).success).toBe(true); // already the 18th at UTC+14
     expect(issueFields({ ...valid, dob: '2026-12-19' })).toEqual(['dob']);
   });

@@ -61,7 +61,7 @@ export async function login(_prev: LoginState, form: FormData): Promise<LoginSta
       return {
         email,
         message: seconds
-          ? `Too many attempts. Try again in ${seconds} seconds.`
+          ? `Too many attempts. Try again in ${seconds} ${seconds === 1 ? 'second' : 'seconds'}.`
           : 'Too many attempts. Try again shortly.',
       };
     }

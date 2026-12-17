@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { ValidationMessage } from './errors.js';
 import { Email } from './patients.js';
 import { Role } from './permissions.js';
 
@@ -7,7 +8,7 @@ export const PASSWORD_MAX_LENGTH = 200;
 
 export const LoginInput = z.strictObject({
   email: Email,
-  password: z.string().min(1, 'Required').max(PASSWORD_MAX_LENGTH),
+  password: z.string().min(1, ValidationMessage.Required).max(PASSWORD_MAX_LENGTH),
 });
 export type LoginInput = z.infer<typeof LoginInput>;
 

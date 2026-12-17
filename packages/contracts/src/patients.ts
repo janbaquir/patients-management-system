@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { ValidationMessage } from './errors.js';
 
 /** Limits the API, the database CHECKs and the web form all agree on. */
 export const PATIENT_LIMITS = {
@@ -40,11 +41,15 @@ const MS_PER_HOUR = 60 * 60 * 1000;
 const name = z
   .string()
   .trim()
-  .min(1, 'Required')
+  .min(1, ValidationMessage.Required)
   .max(PATIENT_LIMITS.nameMaxLength, `At most ${PATIENT_LIMITS.nameMaxLength} characters`)
   .refine(hasNoControlCharacters, CONTROL_CHARACTERS_MESSAGE);
 
 const ISO_DATE_LENGTH = 'YYYY-MM-DD'.length;
+const ISO_YEAR_LENGTH = 'YYYY'.length;
+
+/** The year of the earliest accepted dob, for messages and hints (the inputs show no ISO dates). */
+export const MIN_DOB_YEAR = PATIENT_LIMITS.minDob.slice(0, ISO_YEAR_LENGTH);
 
 /** A Date as its UTC calendar date, YYYY-MM-DD (how dob is exchanged). */
 export const toIsoDate = (date: Date): string => date.toISOString().slice(0, ISO_DATE_LENGTH);
@@ -61,9 +66,10 @@ function latestDateOnEarth(now = Date.now()): string {
 export const Email = z
   .string()
   .trim()
+  .min(1, ValidationMessage.Required)
   .toLowerCase()
   .max(PATIENT_LIMITS.emailMaxLength, `At most ${PATIENT_LIMITS.emailMaxLength} characters`)
-  .pipe(z.email('Enter a valid email'));
+  .pipe(z.email(ValidationMessage.InvalidEmail));
 
 export const PatientInput = z.strictObject({
   firstName: name,
@@ -73,7 +79,7 @@ export const PatientInput = z.strictObject({
   // z.iso.date() checks the calendar (Feb 29 only in leap years); the bounds compare ISO strings.
   dob: z.iso
     .date({ error: 'Use the format YYYY-MM-DD', abort: true })
-    .refine((d) => d >= PATIENT_LIMITS.minDob, `Must be on or after ${PATIENT_LIMITS.minDob}`)
+    .refine((d) => d >= PATIENT_LIMITS.minDob, `Must be in ${MIN_DOB_YEAR} or later`)
     .refine((d) => d <= latestDateOnEarth(), 'Cannot be in the future'),
 });
 export type PatientInput = z.infer<typeof PatientInput>;

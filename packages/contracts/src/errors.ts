@@ -27,6 +27,12 @@ export enum ErrorCode {
 }
 export const ERROR_CODES: readonly ErrorCode[] = Object.values(ErrorCode);
 
+/** Field messages the API and every web form share, so the same mistake reads the same everywhere. */
+export enum ValidationMessage {
+  Required = 'Required',
+  InvalidEmail = 'Enter a valid email',
+}
+
 /** RFC 9457: "about:blank" means the HTTP status title is the whole explanation of the type. */
 export enum ProblemType {
   AboutBlank = 'about:blank',

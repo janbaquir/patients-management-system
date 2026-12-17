@@ -28,7 +28,7 @@ const PatientFormDialog = dynamic(
   { ssr: false },
 );
 
-const EMAIL_TAKEN_MESSAGE = 'This email is already in use.';
+const EMAIL_TAKEN_MESSAGE = 'This email is already in use';
 /** Long enough to read the reference and reach Retry. */
 const ERROR_TOAST_MS = 10_000;
 

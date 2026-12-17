@@ -1,4 +1,4 @@
-import { PATIENT_LIMITS, PatientInput } from '@pms/contracts';
+import { PATIENT_LIMITS, PatientInput, ValidationMessage } from '@pms/contracts';
 import { type CountryCode, parsePhoneNumberWithError } from 'libphonenumber-js';
 import { z } from 'zod';
 import { formatPhone } from '@/lib/patient-format';
@@ -6,7 +6,7 @@ import { formatPhone } from '@/lib/patient-format';
 /** Numbers typed without a +country prefix are read as US numbers. */
 const DEFAULT_PHONE_COUNTRY: CountryCode = 'US';
 
-const PHONE_HINT = 'Enter a full phone number, with +country code if it is not a US number.';
+const PHONE_HINT = 'Enter a full phone number, with +country code if it is not a US number';
 
 /** Invisible Unicode format characters (bidi marks, LRM) that contact apps add on copy. */
 const FORMAT_CHARACTERS = /\p{Cf}/gu;
@@ -34,8 +34,10 @@ export function toE164(raw: string): string | undefined {
   }
 }
 
-const REQUIRED = 'Required';
-const required = () => z.string().trim().min(1, REQUIRED);
+const required = () => z.string().trim().min(1, ValidationMessage.Required);
+
+/** A date input reads "" until all its parts are filled in, so a blank may be a partial date. */
+const DOB_INCOMPLETE = 'Enter a complete date of birth';
 
 const phoneField = () =>
   required()
@@ -47,11 +49,10 @@ const phoneField = () =>
     })
     .pipe(PatientInput.shape.phoneNumber);
 
-/** The API's PatientInput, but the phone accepts any common formatting and blanks say "Required". */
+/** The API's PatientInput, but the phone accepts any common formatting and a blank dob says why. */
 export const PatientFormSchema = PatientInput.extend({
-  email: required().pipe(PatientInput.shape.email),
   phoneNumber: phoneField(),
-  dob: required().pipe(PatientInput.shape.dob),
+  dob: z.string().trim().min(1, DOB_INCOMPLETE).pipe(PatientInput.shape.dob),
 });
 export type PatientFormValues = z.input<typeof PatientFormSchema>;
 
