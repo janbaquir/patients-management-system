@@ -93,7 +93,9 @@ export interface UpdateVariables {
 }
 
 interface UpdateContext {
-  before?: Patient;
+  /** Each list's row and the detail as they were before this edit. */
+  rows: { key: QueryKey; row: Patient }[];
+  detail?: Patient;
 }
 
 export function useUpdatePatient() {
@@ -104,31 +106,39 @@ export function useUpdatePatient() {
     onMutate: async ({ id, input }): Promise<UpdateContext> => {
       await cancelLists(qc);
       await qc.cancelQueries({ queryKey: patientKeys.detail(id) });
-      const before =
-        qc.getQueryData<Patient>(patientKeys.detail(id)) ??
-        qc
-          .getQueriesData<ListPatientsResponse>({ queryKey: patientKeys.lists() })
-          .flatMap(([, data]) => data?.data ?? [])
-          .find((p) => p.id === id);
-      qc.setQueriesData<ListPatientsResponse>(
-        { queryKey: patientKeys.lists() },
-        (old) =>
-          old && { ...old, data: old.data.map((p) => (p.id === id ? { ...p, ...input } : p)) },
-      );
-      qc.setQueryData<Patient>(patientKeys.detail(id), (old) => old && { ...old, ...input });
-      return { before };
+      const rows: UpdateContext['rows'] = [];
+      for (const [key, data] of qc.getQueriesData<ListPatientsResponse>({
+        queryKey: patientKeys.lists(),
+      })) {
+        const row = data?.data.find((p) => p.id === id);
+        if (!data || !row) continue;
+        rows.push({ key, row });
+        qc.setQueryData<ListPatientsResponse>(key, {
+          ...data,
+          data: data.data.map((p) => (p.id === id ? { ...p, ...input } : p)),
+        });
+      }
+      const detail = qc.getQueryData<Patient>(patientKeys.detail(id));
+      if (detail) qc.setQueryData<Patient>(patientKeys.detail(id), { ...detail, ...input });
+      return { rows, detail };
     },
     onSuccess: (saved) => qc.setQueryData(patientKeys.detail(saved.id), saved),
-    // Put the old values back only where the row still shows this edit (not a newer one).
+    // Put each list's old row back only where it still shows this edit (not a newer one).
     onError: (_error, { id, input }, context) => {
-      const before = context?.before;
-      if (!before) return;
-      const revert = (p: Patient) => (p.id === id && sameFields(p, input) ? before : p);
-      qc.setQueriesData<ListPatientsResponse>(
-        { queryKey: patientKeys.lists() },
-        (old) => old && { ...old, data: old.data.map(revert) },
-      );
-      qc.setQueryData<Patient>(patientKeys.detail(id), (old) => old && revert(old));
+      const showsThisEdit = (p: Patient) => p.id === id && sameFields(p, input);
+      for (const { key, row } of context?.rows ?? []) {
+        qc.setQueryData<ListPatientsResponse>(
+          key,
+          (old) => old && { ...old, data: old.data.map((p) => (showsThisEdit(p) ? row : p)) },
+        );
+      }
+      const before = context?.detail;
+      if (before) {
+        qc.setQueryData<Patient>(
+          patientKeys.detail(id),
+          (old) => old && (showsThisEdit(old) ? before : old),
+        );
+      }
     },
     onSettled: () => settle(qc),
   });

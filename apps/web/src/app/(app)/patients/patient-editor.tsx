@@ -111,18 +111,24 @@ const FOCUS_RESTORE_FRAMES = 10;
 
 /**
  * After a failed delete, focus the restored row, but only if the user hasn't moved on: focus is
- * still on the page body or on a row's actions button (where the delete left it).
+ * still on the page body or on the element the confirmed delete sent it to.
  */
-function focusRestoredRow(id: string, framesLeft = FOCUS_RESTORE_FRAMES) {
+function focusRestoredRow(
+  id: string,
+  landing: HTMLElement | null,
+  framesLeft = FOCUS_RESTORE_FRAMES,
+) {
   requestAnimationFrame(() => {
     const active = document.activeElement;
-    const untouched = !active || active === document.body || active.matches(ROW_ACTIONS_SELECTOR);
+    const untouched = !active || active === document.body || active === landing;
     if (!untouched) return;
     const trigger = rowTrigger(id);
     if (trigger) trigger.focus();
-    else if (framesLeft > 0) focusRestoredRow(id, framesLeft - 1);
+    else if (framesLeft > 0) focusRestoredRow(id, landing, framesLeft - 1);
   });
 }
+
+const REJECTED_SAVE_MESSAGE = "Couldn't save. Some fields need a fix.";
 
 /**
  * Owns the create/edit/delete dialogs and the mutations behind them. It sits in the patients
@@ -137,19 +143,49 @@ export function PatientEditorProvider({
   children: React.ReactNode;
 }) {
   const router = useRouter();
-  const [draft, setDraft] = useState<Draft | null>(null);
-  const [pendingDelete, setPendingDelete] = useState<PendingDelete | null>(null);
+  const [draft, setDraftState] = useState<Draft | null>(null);
+  const [pendingDelete, setPendingDeleteState] = useState<PendingDelete | null>(null);
   const draftKey = useRef(0);
+  // Mirrors of the dialog state, readable from promise callbacks without waiting for a render.
+  const draftOpen = useRef(false);
+  const deleteOpen = useRef(false);
+  const setDraft = useCallback((next: Draft | null) => {
+    draftOpen.current = next !== null;
+    setDraftState(next);
+  }, []);
+  const setPendingDelete = useCallback((next: PendingDelete | null) => {
+    deleteOpen.current = next !== null;
+    setPendingDeleteState(next);
+  }, []);
   // mutateAsync, not mutate(vars, callbacks): the hooks share one observer per kind, and a second
   // mutate() call drops the first call's callbacks. Each promise belongs to its own mutation.
   const { mutateAsync: createAsync } = useCreatePatient();
   const { mutateAsync: updateAsync } = useUpdatePatient();
   const { mutateAsync: removeAsync } = useDeletePatient();
 
-  const openDraft = useCallback((next: Omit<Draft, 'key'>) => {
-    draftKey.current += 1;
-    setDraft({ ...next, key: draftKey.current });
-  }, []);
+  const openDraft = useCallback(
+    (next: Omit<Draft, 'key'>) => {
+      draftKey.current += 1;
+      setDraft({ ...next, key: draftKey.current });
+    },
+    [setDraft],
+  );
+
+  // A save rejected with field errors reopens its form, unless another dialog is open by now:
+  // then a toast offers to reopen it, so neither the open dialog nor the rejected input is lost.
+  const reopenRejected = useCallback(
+    (next: Omit<Draft, 'key'>) => {
+      if (!draftOpen.current && !deleteOpen.current) {
+        openDraft(next);
+        return;
+      }
+      toast.error(REJECTED_SAVE_MESSAGE, {
+        duration: ERROR_TOAST_MS,
+        action: { label: 'Fix', onClick: () => openDraft(next) },
+      });
+    },
+    [openDraft],
+  );
 
   const submitCreate = useCallback(
     function submit(input: PatientInput) {
@@ -160,12 +196,13 @@ export function PatientEditorProvider({
           }),
         (error: unknown) => {
           const errors = formErrors(error);
-          if (errors) openDraft({ mode: FormMode.Create, values: formValuesFrom(input), errors });
-          else failureToast("Couldn't add the patient.", error, () => submit(input));
+          if (errors) {
+            reopenRejected({ mode: FormMode.Create, values: formValuesFrom(input), errors });
+          } else failureToast("Couldn't add the patient.", error, () => submit(input));
         },
       );
     },
-    [createAsync, openDraft, router],
+    [createAsync, reopenRejected, router],
   );
 
   const submitEdit = useCallback(
@@ -175,7 +212,7 @@ export function PatientEditorProvider({
         (error: unknown) => {
           const errors = formErrors(error);
           if (errors) {
-            openDraft({
+            reopenRejected({
               mode: FormMode.Edit,
               patient,
               values: formValuesFrom(input),
@@ -195,16 +232,16 @@ export function PatientEditorProvider({
         },
       );
     },
-    [updateAsync, openDraft],
+    [updateAsync, reopenRejected],
   );
 
   const confirmDelete = useCallback(
-    function confirm(patient: Patient) {
+    function confirm(patient: Patient, landing: HTMLElement | null = null) {
       removeAsync(patient.id).then(
         () => toast.success(`${fullName(patient)} deleted`),
         (error: unknown) => {
           failureToast("Couldn't delete. The patient was restored.", error, () => confirm(patient));
-          focusRestoredRow(patient.id);
+          focusRestoredRow(patient.id, landing);
         },
       );
     },
@@ -222,7 +259,7 @@ export function PatientEditorProvider({
         openDraft({ mode: FormMode.Edit, patient, values: formValuesFrom(patient), returnFocus }),
       requestDelete: setPendingDelete,
     }),
-    [role, openDraft],
+    [role, openDraft, setPendingDelete],
   );
 
   return (
@@ -253,8 +290,10 @@ export function PatientEditorProvider({
           focusAfterDelete={pendingDelete.focusAfterDelete}
           onClose={() => setPendingDelete(null)}
           onConfirm={() => {
+            // Resolved now, while the row is still there: the dialog focuses this same element.
+            const target = pendingDelete.focusAfterDelete ?? pendingDelete.returnFocus;
             setPendingDelete(null);
-            confirmDelete(pendingDelete.patient);
+            confirmDelete(pendingDelete.patient, target?.() ?? null);
             pendingDelete.onConfirmed?.();
           }}
         />
