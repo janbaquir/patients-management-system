@@ -1,7 +1,7 @@
 import path from 'node:path';
 import type { NextConfig } from 'next';
 
-/** Applied to every response. HSTS comes from the TLS proxy, which knows the site is HTTPS. */
+/** Applied to every response. No HSTS: the site is served by IP, and browsers ignore it there. */
 const SECURITY_HEADERS = [
   { key: 'X-Content-Type-Options', value: 'nosniff' },
   { key: 'X-Frame-Options', value: 'DENY' },
