@@ -1,6 +1,7 @@
 import type { Metadata } from 'next';
 import { Geist_Mono, Inter } from 'next/font/google';
 import { ThemeProvider } from '@/components/theme-provider';
+import { Providers } from './providers';
 import { cn } from '@/lib/utils';
 import './globals.css';
 
@@ -20,7 +21,9 @@ export default function RootLayout({ children }: LayoutProps<'/'>) {
       className={cn('h-full antialiased', inter.variable, geistMono.variable)}
     >
       <body className="flex min-h-full flex-col">
-        <ThemeProvider>{children}</ThemeProvider>
+        <ThemeProvider>
+          <Providers>{children}</Providers>
+        </ThemeProvider>
       </body>
     </html>
   );
