@@ -1,3 +1,4 @@
+import path from 'node:path';
 import type { NextConfig } from 'next';
 
 /** Applied to every response. HSTS comes from the TLS proxy, which knows the site is HTTPS. */
@@ -18,6 +19,9 @@ const SECURITY_HEADERS = [
 ];
 
 const nextConfig: NextConfig = {
+  // The Docker image runs .next/standalone/apps/web/server.js with only the traced files.
+  output: 'standalone',
+  outputFileTracingRoot: path.join(__dirname, '..', '..'),
   poweredByHeader: false,
   async headers() {
     return [{ source: '/:path*', headers: SECURITY_HEADERS }];

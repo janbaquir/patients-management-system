@@ -1,0 +1,17 @@
+# Allowlist: only manifests and app sources enter the build context, so private or local files
+# (env files, planning notes, editor folders) can never end up in an image.
+*
+!package.json
+!pnpm-lock.yaml
+!pnpm-workspace.yaml
+!tsconfig.base.json
+!apps/
+!packages/
+**/node_modules
+**/dist
+**/.next
+**/.env*
+**/*.tsbuildinfo
+**/coverage
+**/test-results
+**/playwright-report
