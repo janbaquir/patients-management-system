@@ -1,7 +1,9 @@
 import { HttpException } from '@nestjs/common';
 import type { ErrorCode } from '@pms/contracts';
+import { TaskCancelledError } from 'cockatiel';
 import { Prisma } from '../generated/prisma/client.js';
 import type { MappedError } from './problem.js';
+import { CircuitOpenError, InjectedFailureError } from './resilience-errors.js';
 import { ProblemException } from './problem.js';
 import { SchemaValidationException } from './validation.js';
 
@@ -25,6 +27,8 @@ export function databaseCode(err: Prisma.PrismaClientKnownRequestError): string 
  * Domain errors (duplicate email, not found, CHECK violations) are never transient.
  */
 export function transientKind(err: unknown): 'timeout' | 'unavailable' | undefined {
+  if (err instanceof TaskCancelledError) return 'timeout'; // the policy's own timeout
+  if (err instanceof InjectedFailureError) return 'unavailable'; // simulated fault
   if (err instanceof Prisma.PrismaClientKnownRequestError) {
     if (UNAVAILABLE_PRISMA_CODES.has(err.code)) return 'unavailable';
     if (err.code !== 'P2039') return undefined;
@@ -114,6 +118,15 @@ export function mapError(err: unknown): MappedError {
       errorCode: 'bad_request',
       detail:
         parser.type === 'entity.parse.failed' ? 'The request body is not valid JSON.' : undefined,
+    };
+  }
+
+  if (err instanceof CircuitOpenError) {
+    return {
+      status: 503,
+      errorCode: 'dependency_unavailable',
+      detail: 'The database is failing; requests are paused briefly. Please try again shortly.',
+      headers: { 'Retry-After': String(err.retryAfterSeconds) },
     };
   }
 

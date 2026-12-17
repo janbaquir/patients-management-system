@@ -6,6 +6,7 @@ import 'dotenv/config';
 import { PatientInput } from '@pms/contracts';
 import { PrismaPg } from '@prisma/adapter-pg';
 import bcrypt from 'bcrypt';
+import { mulberry32 } from '../common/random.js';
 import { PrismaClient, type Role } from '../generated/prisma/client.js';
 
 const PATIENT_COUNT = 120;
@@ -14,17 +15,6 @@ function required(name: string): string {
   const value = process.env[name];
   if (!value) throw new Error(`${name} is not set (copy apps/api/.env.example to apps/api/.env)`);
   return value;
-}
-
-/** mulberry32: a tiny seeded PRNG, so every run produces the same patients. */
-function mulberry32(seed: number): () => number {
-  let a = seed;
-  return () => {
-    a = (a + 0x6d2b79f5) | 0;
-    let t = Math.imul(a ^ (a >>> 15), 1 | a);
-    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
-    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
-  };
 }
 
 const FIRST_NAMES = [
