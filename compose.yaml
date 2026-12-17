@@ -1,3 +1,19 @@
+# Local development: `pnpm db:up` starts only db. The whole stack: `docker compose up --build --wait`.
+# Every published port is on loopback only: published ports bypass the host firewall.
+x-api-image: &api-image
+  image: ${API_IMAGE:-pms-api:local}
+  build:
+    context: .
+    dockerfile: apps/api/Dockerfile
+    args:
+      GIT_SHA: ${GIT_SHA:-dev}
+
+x-database-url: &database-url postgresql://${POSTGRES_USER:-pms}:${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env (copy .env.example)}@db:5432/${POSTGRES_DB:-pms}
+
+x-node-service: &node-service
+  init: true
+  stop_grace_period: 10s
+
 services:
   db:
     image: postgres:18-alpine
@@ -5,17 +21,99 @@ services:
       POSTGRES_USER: ${POSTGRES_USER:-pms}
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env (copy .env.example)}
       POSTGRES_DB: ${POSTGRES_DB:-pms}
-    # Loopback only: published ports bypass the host firewall. 9432 avoids other projects' 5432.
+    # 9432 avoids other projects' 5432.
     ports:
       - '127.0.0.1:9432:5432'
     volumes:
       - pgdata:/var/lib/postgresql # the PostgreSQL 18 image keeps its data under this path
     healthcheck:
+      # TCP, not the socket: the init script's temporary server listens on the socket only.
       test: ['CMD-SHELL', 'pg_isready -h 127.0.0.1 -U $${POSTGRES_USER} -d $${POSTGRES_DB}']
       interval: 2s
       timeout: 3s
       retries: 30
       start_period: 5s
+    restart: unless-stopped
+
+  # One-shot: apply pending migrations, then exit.
+  migrate:
+    <<: [*node-service, *api-image]
+    command: ['node_modules/.bin/prisma', 'migrate', 'deploy']
+    environment:
+      DATABASE_URL: *database-url
+    depends_on:
+      db:
+        condition: service_healthy
+
+  # One-shot and idempotent: upserts the demo users, adds patients only to an empty table.
+  seed:
+    <<: [*node-service, *api-image]
+    command: ['node', 'dist/database/seed.js']
+    environment:
+      DATABASE_URL: *database-url
+      SEED_ADMIN_EMAIL: ${SEED_ADMIN_EMAIL:-admin@example.com}
+      SEED_ADMIN_PASSWORD: ${SEED_ADMIN_PASSWORD:?Set SEED_ADMIN_PASSWORD in .env (copy .env.example)}
+      SEED_USER_EMAIL: ${SEED_USER_EMAIL:-user@example.com}
+      SEED_USER_PASSWORD: ${SEED_USER_PASSWORD:?Set SEED_USER_PASSWORD in .env (copy .env.example)}
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+
+  api:
+    <<: [*node-service, *api-image]
+    environment:
+      NODE_ENV: production
+      DATABASE_URL: *database-url
+      JWT_SECRET: ${JWT_SECRET:?Set JWT_SECRET in .env (copy .env.example)}
+      LOG_LEVEL: ${LOG_LEVEL:-info}
+      # One trusted hop: the web app's BFF, which forwards the client address.
+      TRUST_PROXY: ${TRUST_PROXY:-1}
+      CHAOS_ENABLED: ${CHAOS_ENABLED:-true}
+    ports:
+      - '127.0.0.1:9301:9301'
+    healthcheck:
+      test:
+        - CMD
+        - node
+        - -e
+        - "fetch('http://localhost:9301/health/ready').then(r=>process.exit(r.ok?0:1),()=>process.exit(1))"
+      interval: 5s
+      timeout: 3s
+      retries: 10
+      start_period: 10s
+    depends_on:
+      seed:
+        condition: service_completed_successfully
+    restart: unless-stopped
+
+  web:
+    <<: *node-service
+    image: ${WEB_IMAGE:-pms-web:local}
+    build:
+      context: .
+      dockerfile: apps/web/Dockerfile
+      args:
+        GIT_SHA: ${GIT_SHA:-dev}
+    environment:
+      API_URL: http://api:9301
+      APP_ORIGIN: ${APP_ORIGIN:-http://localhost:9300}
+      COOKIE_SECURE: ${COOKIE_SECURE:-false}
+      FAULTS_BADGE: ${FAULTS_BADGE:-true}
+    ports:
+      - '127.0.0.1:9300:9300'
+    healthcheck:
+      test:
+        - CMD
+        - node
+        - -e
+        - "fetch('http://localhost:9300/api/health').then(r=>process.exit(r.ok?0:1),()=>process.exit(1))"
+      interval: 5s
+      timeout: 3s
+      retries: 10
+      start_period: 10s
+    depends_on:
+      api:
+        condition: service_healthy
     restart: unless-stopped
 
 volumes:
