@@ -18,7 +18,14 @@ acme_issuer le {
   accept_terms_of_service;                 # no contact: no email address in the config
 }
 
-limit_req_zone $binary_remote_addr zone=login:1m rate=10r/m;
+# Flood guard for Server Actions (login, logout). Next.js runs an action POSTed to any page path,
+# so every POST is limited except the BFF's JSON API. An empty key is not counted.
+map "$request_method $uri" $action_post_key {
+  default                       "";
+  "~^POST /api/patients(/|$)"   "";
+  "~^POST "                     $binary_remote_addr;
+}
+limit_req_zone $action_post_key zone=actions:1m rate=10r/m;
 
 upstream web {
   zone web 64k;
@@ -53,6 +60,7 @@ server {                        # :443, published as 9443. Must be the default s
   ssl_prefer_server_ciphers off;
   ssl_session_timeout 1d;
   ssl_session_cache shared:MozSSL:10m;
+  ssl_session_tickets off;
   error_page 497 =301 https://${PUBLIC_IP}:9443$request_uri;   # plain HTTP sent to 9443
 
   if ($host != "${PUBLIC_IP}") { return 444; }   # a foreign Host (scanners) gets no reply
@@ -61,12 +69,11 @@ server {                        # :443, published as 9443. Must be the default s
   set $fwd_proto https;
   include /etc/nginx/snippets/proxy.conf;
 
-  location = /login {           # login is a Server Action posted to the /login page: a flood guard
-    limit_req zone=login burst=10 nodelay;
+  location / {
+    limit_req zone=actions burst=10 nodelay;
     limit_req_status 429;
     proxy_pass http://web;
   }
-  location / { proxy_pass http://web; }
 }
 
 server {                        # on-box checks and the deploy smoke test; published on 127.0.0.1:9081 only
