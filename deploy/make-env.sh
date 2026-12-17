@@ -7,7 +7,12 @@ cd "$(dirname "$0")/.."
 public_ip="${1:?usage: deploy/make-env.sh <public IPv4>}"
 out=.env.prod
 # GHCR images are ghcr.io/<owner>/pms-api and pms-web; the owner comes from this checkout's remote.
-owner=$(git remote get-url origin | sed -E 's#^.*github\.com[:/]([^/]+)/.*$#\1#' | tr '[:upper:]' '[:lower:]')
+# Works for https://github.com/<owner>/<repo>.git and SSH forms, including host aliases.
+owner=$(git remote get-url origin | sed -E 's#\.git$##; s#^.*[:/]([^/:]+)/[^/]+$#\1#' | tr '[:upper:]' '[:lower:]')
+if ! echo "$owner" | grep -Eq '^[a-z0-9][a-z0-9-]*$'; then
+  echo "Can't read the GitHub owner from the origin remote (got '$owner')" >&2
+  exit 1
+fi
 if [ -e "$out" ]; then
   echo "$out already exists; not overwriting it" >&2
   exit 1
