@@ -1,6 +1,6 @@
 # Build from the repo root: docker build -f apps/api/Dockerfile .
 # The base image is written out in each FROM line, so Dependabot can see and bump it.
-FROM node:24.24.0-alpine AS base
+FROM node:26.14.0-alpine AS base
 ENV CI=true HUSKY=0
 RUN npm i -g pnpm@12.29.0
 WORKDIR /repo
@@ -19,7 +19,7 @@ RUN pnpm -F @pms/contracts build \
 # A self-contained copy of the api with production dependencies only.
 RUN pnpm --filter @pms/api deploy --prod /out
 
-FROM node:24.24.0-alpine AS runtime
+FROM node:26.14.0-alpine AS runtime
 ARG GIT_SHA=dev
 LABEL org.opencontainers.image.source="https://github.com/janbaquir/patients-management-system" \
       org.opencontainers.image.revision="${GIT_SHA}"
