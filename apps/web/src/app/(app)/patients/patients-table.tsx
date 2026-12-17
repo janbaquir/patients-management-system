@@ -1,9 +1,9 @@
 'use client';
 
-import { LIST_LIMITS, type Patient, SortField, SortOrder } from '@pms/contracts';
+import { LIST_LIMITS, type Patient, SortField, SortOrder, searchTerms } from '@pms/contracts';
 import { keepPreviousData, useQuery } from '@tanstack/react-query';
 import { useQueryStates } from 'nuqs';
-import { useEffect, useMemo } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { DataTable } from '@/components/data-table/data-table';
 import { DataTableSkeleton } from '@/components/data-table/data-table-skeleton';
 import { DataTableToolbar } from '@/components/data-table/data-table-toolbar';
@@ -13,6 +13,7 @@ import { Breakpoint, useMediaQuery } from '@/hooks/use-media-query';
 import { useDataTable } from '@/hooks/use-data-table';
 import { useDebouncedValue } from '@/hooks/use-debounced-value';
 import { ApiError } from '@/lib/api-client';
+import { HttpStatus } from '@/lib/http-status';
 import { createDataTableConfig } from '@/lib/data-table-config';
 import { useRememberListSearch } from '@/lib/list-url';
 import { type ListParams, listPatients, patientKeys } from '@/lib/patients-api';
@@ -24,6 +25,8 @@ const PAGE_SIZE_OPTIONS = [10, 20, 50] as const;
 const UNKNOWN_PAGE_COUNT = -1;
 const EMPTY_ROWS: Patient[] = [];
 const SKELETON_COLUMNS = 6;
+const SEARCH_INPUT_SELECTOR = '[data-slot=data-table-toolbar] input';
+const focusSearch = () => document.querySelector<HTMLInputElement>(SEARCH_INPUT_SELECTOR)?.focus();
 /** Below md, every control in the table (tablecn's own included) is at least 44 px. */
 const TOUCH_TARGETS =
   'max-md:[&_button]:min-h-11 max-md:[&_button]:min-w-11 max-md:[&_input]:h-11 max-md:[&_input]:text-base';
@@ -38,21 +41,41 @@ export const patientsTableConfig = createDataTableConfig({
 const SORT_FIELDS = new Set<string>(Object.values(SortField));
 const isSortField = (id: string): id is SortField => SORT_FIELDS.has(id);
 
-/** The URL state, as the API's list params. Search is debounced so typing doesn't fire a request per key. */
+/** The API accepts at most searchMaxTerms words and searchMaxLength characters. */
+const toApiSearch = (search: string) =>
+  searchTerms(search)
+    .slice(0, LIST_LIMITS.searchMaxTerms)
+    .join(' ')
+    .slice(0, LIST_LIMITS.searchMaxLength) || undefined;
+
+const sameParams = (a: ListParams, b: ListParams) =>
+  (Object.keys(a) as (keyof ListParams)[]).every((key) => a[key] === b[key]);
+
+/**
+ * The URL state, as the API's list params. Search is debounced so typing doesn't fire a request
+ * per key; clearing it applies at once. While a search is still being typed, the previous params
+ * stay in force, so the page reset that typing causes doesn't fetch page 1 of the old search.
+ */
 function useListParams(): ListParams {
   const [{ page, perPage, sort, search }] = useQueryStates(patientsTableConfig.stateParsers, {
     urlKeys: patientsTableConfig.urlKeys,
   });
   useRememberListSearch();
-  const debouncedSearch = useDebouncedValue(search.trim(), SEARCH_DEBOUNCE_MS);
+  const typed = search.trim();
+  const debouncedSearch = useDebouncedValue(typed, SEARCH_DEBOUNCE_MS);
+  const typing = typed !== '' && typed !== debouncedSearch;
   const first = sort[0];
-  return {
+  const params: ListParams = {
     page,
     limit: perPage,
     sortBy: first && isSortField(first.id) ? first.id : SortField.LastName,
     sortOrder: first?.desc ? SortOrder.Desc : SortOrder.Asc,
-    search: debouncedSearch.slice(0, LIST_LIMITS.searchMaxLength) || undefined,
+    search: toApiSearch(typing ? debouncedSearch : typed),
   };
+  // Adjusting state during render (React's documented pattern) keeps the last settled params.
+  const [settled, setSettled] = useState(params);
+  if (!typing && !sameParams(settled, params)) setSettled(params);
+  return typing ? settled : params;
 }
 
 /** Columns hide by priority on small screens: email from md, phone from lg, updated from xl. */
@@ -112,32 +135,6 @@ export function PatientsTable({ onEdit, onDelete, onAdd }: PatientsTableProps) {
     );
   }
 
-  if (query.isError && !query.data) {
-    const error = query.error;
-    return (
-      <div className={`flex flex-col gap-2.5 ${TOUCH_TARGETS}`}>
-        {toolbar}
-        <Alert variant="destructive">
-          <AlertTitle>Could not load patients</AlertTitle>
-          <AlertDescription>
-            {error.message}
-            {error instanceof ApiError && error.reference && (
-              <>
-                {' '}
-                Reference: <code className="font-mono">{error.reference}</code>
-              </>
-            )}
-          </AlertDescription>
-          <AlertAction>
-            <Button variant="outline" size="sm" onClick={() => void query.refetch()}>
-              Try again
-            </Button>
-          </AlertAction>
-        </Alert>
-      </div>
-    );
-  }
-
   const refetching = query.isPlaceholderData && query.isFetching;
   const first = total ? (params.page - 1) * params.limit + 1 : 0;
   const last = total ? Math.min(params.page * params.limit, total) : 0;
@@ -147,28 +144,84 @@ export function PatientsTable({ onEdit, onDelete, onAdd }: PatientsTableProps) {
       ? 'No matching patients'
       : 'No patients';
 
+  // The toolbar keeps one place in the tree in every state, so the search input never remounts
+  // (and loses focus) when the list switches between results and an error.
   return (
-    <div className={`relative ${TOUCH_TARGETS}`} aria-busy={refetching}>
+    <div className={`relative flex flex-col gap-2.5 ${TOUCH_TARGETS}`} aria-busy={refetching}>
       {refetching && (
         <div className="absolute inset-x-0 -top-1 h-0.5 overflow-hidden rounded-full bg-muted">
           <div className="h-full w-1/3 animate-pulse bg-primary motion-reduce:animate-none" />
         </div>
       )}
-      <DataTable
-        table={table}
-        aria-label="Patients"
-        statusText={rangeText}
-        className={refetching ? 'opacity-60 transition-opacity' : undefined}
-        emptyState={
-          <EmptyState
-            search={params.search}
-            onClear={() => table.setGlobalFilter('')}
-            onAdd={onAdd}
-          />
-        }
-      >
-        {toolbar}
-      </DataTable>
+      {toolbar}
+      {query.isError && !query.data ? (
+        <ListError error={query.error} onRetry={() => void query.refetch().then(focusSearch)} />
+      ) : (
+        <DataTable
+          table={table}
+          aria-label="Patients"
+          statusText={rangeText}
+          className={refetching ? 'opacity-60 transition-opacity' : undefined}
+          emptyState={
+            total ? (
+              // Rows are empty but patients exist: a page past the end, or it is still loading.
+              query.isFetching ? (
+                <p className="py-6">Loading patients…</p>
+              ) : (
+                <PageOutOfRange onFirstPage={() => table.setPageIndex(0)} />
+              )
+            ) : (
+              <EmptyState
+                search={params.search}
+                onClear={() => {
+                  table.setGlobalFilter('');
+                  focusSearch();
+                }}
+                onAdd={onAdd}
+              />
+            )
+          }
+        />
+      )}
+    </div>
+  );
+}
+
+/** A 400 won't succeed on retry, so it shows the field messages and no Try again button. */
+function ListError({ error, onRetry }: { error: Error; onRetry: () => void }) {
+  const api = error instanceof ApiError ? error : undefined;
+  const invalid = api?.status === (HttpStatus.BadRequest as number);
+  const details = invalid ? api?.fieldErrors.map((e) => e.message).join(' ') : undefined;
+  return (
+    <Alert variant="destructive">
+      <AlertTitle>Could not load patients</AlertTitle>
+      <AlertDescription>
+        {details || error.message}
+        {api?.reference && (
+          <>
+            {' '}
+            Reference: <code className="font-mono">{api.reference}</code>
+          </>
+        )}
+      </AlertDescription>
+      {!invalid && (
+        <AlertAction>
+          <Button variant="outline" size="sm" onClick={onRetry}>
+            Try again
+          </Button>
+        </AlertAction>
+      )}
+    </Alert>
+  );
+}
+
+function PageOutOfRange({ onFirstPage }: { onFirstPage: () => void }) {
+  return (
+    <div className="flex flex-col items-center gap-3 py-6">
+      <p>This page is empty.</p>
+      <Button variant="outline" onClick={onFirstPage}>
+        Go to the first page
+      </Button>
     </div>
   );
 }
