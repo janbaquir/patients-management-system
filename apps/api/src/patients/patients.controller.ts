@@ -15,6 +15,7 @@ import {
 import {
   ApiPath,
   CacheDirective,
+  type DeletePatientResponse,
   HttpHeader,
   ListPatientsQuery,
   type ListPatientsResponse,
@@ -87,7 +88,7 @@ export class PatientsController {
   delete(
     @CurrentUser() actor: Actor,
     @Param(ID_PARAM, { schema: PatientId }) id: string,
-  ): Promise<{ ok: true }> {
+  ): Promise<DeletePatientResponse> {
     return this.patients.delete(actor, id);
   }
 }

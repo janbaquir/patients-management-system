@@ -2,6 +2,7 @@ import { HttpStatus, Inject, Injectable } from '@nestjs/common';
 import {
   ErrorCode,
   type ListPatientsQuery,
+  type DeletePatientResponse,
   type ListPatientsResponse,
   type Patient,
   type PatientInput,
@@ -45,7 +46,7 @@ export class PatientsService {
     return toPatient(row);
   }
 
-  async delete(actor: Actor, id: string): Promise<{ ok: true }> {
+  async delete(actor: Actor, id: string): Promise<DeletePatientResponse> {
     assertCan(actor, Permission.PatientsDelete);
     if (!(await this.repo.delete(actor, id))) throw notFound();
     return { ok: true };

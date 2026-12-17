@@ -40,7 +40,7 @@ describe('POST /auth/login', () => {
       HttpStatus.UNAUTHORIZED,
     );
     const wrong = await login({ email: TEST_USERS.user.email, password: 'wrong-password' }).expect(
-      401,
+      HttpStatus.UNAUTHORIZED,
     );
     for (const res of [unknown, wrong]) {
       expect(res.body).toMatchObject({

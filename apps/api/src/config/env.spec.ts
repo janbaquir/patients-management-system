@@ -1,4 +1,4 @@
-import { validateEnv } from './env.js';
+import { EnvSchema, validateEnv } from './env.js';
 
 const base = {
   DATABASE_URL: 'postgresql://pms:pms@localhost:9432/pms',
@@ -43,4 +43,20 @@ describe('validateEnv', () => {
       validateEnv({ ...base, DB_TIMEOUT_MS: '1000', DB_STATEMENT_TIMEOUT_MS: '1000' }),
     ).toThrow(/DB_STATEMENT_TIMEOUT_MS/);
   });
+});
+
+describe('blank and zero values', () => {
+  it('treats a blank value as unset, so the default applies', () => {
+    const env = validateEnv({ ...base, LOGIN_RATE_WINDOW_MS: '', DB_CONNECT_TIMEOUT_MS: '' });
+    const defaults = EnvSchema.parse(base);
+    expect(env.LOGIN_RATE_WINDOW_MS).toBe(defaults.LOGIN_RATE_WINDOW_MS);
+    expect(env.DB_CONNECT_TIMEOUT_MS).toBe(defaults.DB_CONNECT_TIMEOUT_MS);
+  });
+
+  it.each(['LOGIN_RATE_WINDOW_MS', 'DB_CONNECT_TIMEOUT_MS', 'HEALTH_READY_TIMEOUT_MS'])(
+    'rejects %s=0, which would switch a protection off',
+    (key) => {
+      expect(() => validateEnv({ ...base, [key]: '0' })).toThrow(key);
+    },
+  );
 });

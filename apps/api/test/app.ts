@@ -4,16 +4,17 @@ import { Test } from '@nestjs/testing';
 import pg from 'pg';
 import { inject } from 'vitest';
 import { AppModule } from '../src/app.module.js';
-import { validateEnv } from '../src/config/env.js';
+import { LogLevel, NodeEnv, validateEnv } from '../src/config/env.js';
 import { configureApp } from '../src/configure-app.js';
+import { TEST_BCRYPT_COST } from './users.js';
 
 /** Test defaults: quiet logs, cheap hashing, no simulated faults. Each app can override any of it. */
 export const TEST_ENV = {
-  NODE_ENV: 'test',
+  NODE_ENV: NodeEnv.Test,
   JWT_SECRET: 'integration-tests-only-secret-0123456789abcdef',
   JWT_TTL: '30m',
-  BCRYPT_COST: '4',
-  LOG_LEVEL: 'silent',
+  BCRYPT_COST: String(TEST_BCRYPT_COST),
+  LOG_LEVEL: LogLevel.Silent,
   CHAOS_ENABLED: 'false',
 };
 

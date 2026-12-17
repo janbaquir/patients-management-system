@@ -4,6 +4,7 @@ import type { Request, Response } from 'express';
 import { STATUS_CODES } from 'node:http';
 import { InjectPinoLogger, PinoLogger } from 'nestjs-pino';
 import { Prisma } from '../generated/prisma/client.js';
+import { LogLevel } from '../config/env.js';
 import { databaseCode, mapError } from './error-mapping.js';
 import { ERROR_CODE_LOCAL, requestId as newRequestId, pathOnly } from './logging.js';
 
@@ -46,7 +47,7 @@ export class ProblemFilter implements ExceptionFilter {
 
     if (mapped.status >= HttpStatus.INTERNAL_SERVER_ERROR) {
       // A 503 is an expected, handled outage; only an unexplained 500 is an error.
-      const level = mapped.errorCode === ErrorCode.InternalError ? 'error' : 'warn';
+      const level = mapped.errorCode === ErrorCode.InternalError ? LogLevel.Error : LogLevel.Warn;
       this.logger[level](
         { errorCode: mapped.errorCode, err: describe(exception) },
         'request failed',

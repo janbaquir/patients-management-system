@@ -1,4 +1,7 @@
 import { Role } from '@pms/contracts';
+/** bcrypt's minimum cost: the tests hash often and need no real protection. */
+export const TEST_BCRYPT_COST = 4;
+
 /** The two accounts every integration test can log in as (inserted once by the global setup). */
 export const TEST_USERS = {
   admin: {

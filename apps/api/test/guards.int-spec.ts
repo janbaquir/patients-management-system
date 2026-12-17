@@ -1,5 +1,5 @@
 import { Controller, Get, HttpStatus, Post } from '@nestjs/common';
-import { ApiPath, ErrorCode, HttpHeader, Permission, Role } from '@pms/contracts';
+import { ApiPath, AuthScheme, ErrorCode, HttpHeader, Permission, Role } from '@pms/contracts';
 import type { NestExpressApplication } from '@nestjs/platform-express';
 import request from 'supertest';
 import { type Actor, CurrentUser, RequirePermission } from '../src/auth/decorators.js';
@@ -43,8 +43,8 @@ describe('authentication and permission guards', () => {
 
   it.each([
     ['no Authorization header', {}],
-    ['a non-Bearer scheme', { Authorization: 'Basic dXNlcjpwYXNz' }],
-    ['an empty Bearer', { Authorization: 'Bearer ' }],
+    ['a non-Bearer scheme', { [HttpHeader.Authorization]: 'Basic dXNlcjpwYXNz' }],
+    ['an empty Bearer', { [HttpHeader.Authorization]: `${AuthScheme.Bearer} ` }],
   ])('%s → 401 missing_credentials', async (_name, headers) => {
     const res = await get('/probe/read', headers).expect(HttpStatus.UNAUTHORIZED);
     expect(res.body).toMatchObject({ errorCode: ErrorCode.MissingCredentials });
@@ -104,7 +104,9 @@ describe('authentication and permission guards', () => {
       .set(bearer(tokenFor(Role.User)))
       .expect(HttpStatus.FORBIDDEN);
     expect(res.body).toMatchObject({ errorCode: ErrorCode.Forbidden });
-    expect(JSON.stringify(res.body)).not.toContain('patients:');
+    for (const permission of Object.values(Permission)) {
+      expect(JSON.stringify(res.body)).not.toContain(permission);
+    }
   });
 
   it('an admin token on a patients:create route → allowed', async () => {

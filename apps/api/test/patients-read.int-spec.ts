@@ -5,11 +5,13 @@ import {
   CacheDirective,
   ErrorCode,
   HttpHeader,
+  LIST_LIMITS,
   ListPatientsResponse,
   Patient,
   patientPath,
   Role,
   SortField,
+  SortOrder,
 } from '@pms/contracts';
 import request from 'supertest';
 import { createTestApp, resetDb } from './app.js';
@@ -31,7 +33,7 @@ describe('GET /patients and GET /patients/:id', () => {
   });
   const list = (query: string) =>
     request(app.getHttpServer())
-      .get(`/patients${query}`)
+      .get(`${ApiPath.Patients}${query}`)
       .set(bearer(tokenFor(Role.User)));
 
   const lastNames = (body: ListBody) => body.data.map((p) => p.lastName);
@@ -41,7 +43,12 @@ describe('GET /patients and GET /patients/:id', () => {
     [
       'defaults: page 1, limit 10, all rows',
       '',
-      (b) => expect(b).toMatchObject({ page: 1, limit: 10, total: 9 }),
+      (b) =>
+        expect(b).toMatchObject({
+          page: LIST_LIMITS.defaultPage,
+          limit: LIST_LIMITS.defaultLimit,
+          total: FIXTURE.length,
+        }),
     ],
     [
       'default sort is lastName asc, then firstName',
@@ -57,14 +64,18 @@ describe('GET /patients and GET /patients/:id', () => {
     [
       'a page past the end is empty with the real total',
       '?page=99',
-      (b) => expect(b).toMatchObject({ data: [], total: 9 }),
+      (b) => expect(b).toMatchObject({ data: [], total: FIXTURE.length }),
     ],
     [
       'sortBy=dob desc',
-      '?sortBy=dob&sortOrder=desc',
+      `?sortBy=${SortField.Dob}&sortOrder=${SortOrder.Desc}`,
       (b) => expect(b.data[0]?.dob).toBe('2000-02-29'),
     ],
-    ['sortBy=firstName', '?sortBy=firstName', (b) => expect(b.data[0]?.firstName).toBe('Ada')],
+    [
+      'sortBy=firstName',
+      `?sortBy=${SortField.FirstName}`,
+      (b) => expect(b.data[0]?.firstName).toBe('Ada'),
+    ],
     ['search is case-insensitive on names', '?search=SMITH', (b) => expect(b.total).toBe(2)],
     [
       'every term must match (AND)',

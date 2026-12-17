@@ -94,6 +94,10 @@ describe('ListPatientsQuery', () => {
     expect(ListPatientsQuery.safeParse({ search: 'a b c d e f' }).success).toBe(false);
   });
 
+  it('treats tabs and newlines in the search as term separators', () => {
+    expect(ListPatientsQuery.parse({ search: 'Ada\tLovelace\n' }).search).toBe('Ada Lovelace');
+  });
+
   it('rejects control characters in the search', () => {
     expect(ListPatientsQuery.safeParse({ search: 'a\u0000' }).success).toBe(false);
   });

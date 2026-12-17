@@ -41,6 +41,8 @@ const MIN_JWT_SECRET_LENGTH = 32;
 const BCRYPT_COST_RANGE = { min: 4, max: 15 } as const;
 
 const ms = (fallback: number) => z.coerce.number().int().min(0).default(fallback);
+/** For timeouts and windows where 0 would silently switch a protection off. */
+const positiveMs = (fallback: number) => z.coerce.number().int().min(1).default(fallback);
 const count = (fallback: number) => z.coerce.number().int().min(1).default(fallback);
 const rate = (fallback: number) => z.coerce.number().min(0).max(1).default(fallback);
 
@@ -51,7 +53,7 @@ const BcryptCost = z.coerce
   .min(BCRYPT_COST_RANGE.min)
   .max(BCRYPT_COST_RANGE.max)
   .default(12);
-const DbConnectTimeoutMs = ms(2000);
+const DbConnectTimeoutMs = positiveMs(2000);
 
 /**
  * Every setting the API reads, validated once at startup so a bad deploy fails fast and loudly.
@@ -75,7 +77,7 @@ export const EnvSchema = z
 
     // Login rate limit: attempts per window, per client IP.
     LOGIN_RATE_LIMIT: count(5),
-    LOGIN_RATE_WINDOW_MS: ms(60_000),
+    LOGIN_RATE_WINDOW_MS: positiveMs(60_000),
 
     CHAOS_ENABLED: z.stringbool().default(false),
     CHAOS_FAILURE_RATE: rate(0.08),
@@ -88,14 +90,14 @@ export const EnvSchema = z
       .optional()
       .transform((s) => (s ? s : undefined)),
 
-    DB_TIMEOUT_MS: ms(3000),
-    DB_STATEMENT_TIMEOUT_MS: ms(2500),
+    DB_TIMEOUT_MS: positiveMs(3000),
+    DB_STATEMENT_TIMEOUT_MS: positiveMs(2500),
     DB_CONNECT_TIMEOUT_MS: DbConnectTimeoutMs,
-    DB_TX_MAX_WAIT_MS: ms(2000),
+    DB_TX_MAX_WAIT_MS: positiveMs(2000),
     DB_POOL_MAX: count(10),
     BREAKER_FAILURES: count(5),
-    BREAKER_HALF_OPEN_MS: ms(10_000),
-    HEALTH_READY_TIMEOUT_MS: ms(1000),
+    BREAKER_HALF_OPEN_MS: positiveMs(10_000),
+    HEALTH_READY_TIMEOUT_MS: positiveMs(1000),
   })
   .refine((e) => e.CHAOS_LATENCY_MIN_MS <= e.CHAOS_LATENCY_MAX_MS, {
     path: ['CHAOS_LATENCY_MAX_MS'],
@@ -127,7 +129,9 @@ export function durationToSeconds(duration: string): number {
 }
 
 function parseOrThrow<T>(schema: z.ZodType<T>, raw: Record<string, unknown>): T {
-  const result = schema.safeParse(raw);
+  // A blank value (FOO=) means "not set", so it gets the default instead of coercing to 0.
+  const set = Object.fromEntries(Object.entries(raw).filter(([, value]) => value !== ''));
+  const result = schema.safeParse(set);
   if (!result.success) {
     throw new Error(`Invalid environment:\n${z.prettifyError(result.error)}`);
   }

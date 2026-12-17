@@ -33,7 +33,9 @@ describe('simulated faults (chaos forced on)', () => {
       .set(bearer(tokenFor(Role.User)))
       .expect(HttpStatus.SERVICE_UNAVAILABLE)
       .expect((r) => expect(r.headers[HttpHeader.ContentType]).toContain(MediaType.ProblemJson));
-    expect(res.headers[HttpHeader.RetryAfter]).toBe('2');
+    expect(res.headers[HttpHeader.RetryAfter]).toBe(
+      String(RetryAfterSeconds.DependencyUnavailable),
+    );
     expect(res.body).toMatchObject({
       status: HttpStatus.SERVICE_UNAVAILABLE,
       errorCode: ErrorCode.DependencyUnavailable,

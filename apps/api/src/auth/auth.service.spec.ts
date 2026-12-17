@@ -4,19 +4,26 @@ import { ConfigService } from '@nestjs/config';
 import { JwtService } from '@nestjs/jwt';
 import bcrypt from 'bcrypt';
 import { ProblemException } from '../common/problem.js';
-import type { Env } from '../config/env.js';
+import { durationToSeconds, type Env } from '../config/env.js';
 import type { PrismaService } from '../database/prisma.service.js';
 import { AuthService } from './auth.service.js';
+import { JWT_ALGORITHM, JWT_AUDIENCE, JWT_ISSUER } from './jwt.js';
 
 const SECRET = 'unit-test-secret-0123456789abcdef0123';
+const TTL_SECONDS = durationToSeconds('30m');
 const jwt = new JwtService({
   secret: SECRET,
-  signOptions: { algorithm: 'HS256', issuer: 'pms-api', audience: 'pms-web', expiresIn: 1800 },
+  signOptions: {
+    algorithm: JWT_ALGORITHM,
+    issuer: JWT_ISSUER,
+    audience: JWT_AUDIENCE,
+    expiresIn: TTL_SECONDS,
+  },
 });
 const config = new ConfigService<Env, true>({ BCRYPT_COST: 4 });
 
 async function makeService(
-  user: { id: string; email: string; role: Role.Admin | 'user'; password: string } | null,
+  user: { id: string; email: string; role: Role; password: string } | null,
 ) {
   const passwordHash = user ? await bcrypt.hash(user.password, 4) : '';
   const prisma = {
@@ -66,18 +73,18 @@ describe('AuthService.login', () => {
     const result = await service.login({ email: ada.email, password: ada.password });
     expect(result.user).toEqual({ email: ada.email, role: Role.Admin });
     const claims = await jwt.verifyAsync<Record<string, unknown>>(result.token, {
-      issuer: 'pms-api',
-      audience: 'pms-web',
-      algorithms: ['HS256'],
+      issuer: JWT_ISSUER,
+      audience: JWT_AUDIENCE,
+      algorithms: [JWT_ALGORITHM],
     });
     expect(claims).toMatchObject({
       sub: ada.id,
       email: ada.email,
       role: Role.Admin,
-      iss: 'pms-api',
-      aud: 'pms-web',
+      iss: JWT_ISSUER,
+      aud: JWT_AUDIENCE,
     });
-    expect(Number(claims['exp']) - Number(claims['iat'])).toBe(1800);
+    expect(Number(claims['exp']) - Number(claims['iat'])).toBe(TTL_SECONDS);
     expect(claims).not.toHaveProperty('passwordHash');
   });
 });

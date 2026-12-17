@@ -31,6 +31,8 @@ const hasNoControlCharacters = (s: string) =>
   });
 const CONTROL_CHARACTERS_MESSAGE = 'Contains characters that are not allowed';
 
+const SEARCH_TERM_SEPARATOR = /\s+/g;
+
 /** The furthest time zone ahead of UTC, so a birth "today" is valid in every time zone. */
 const MAX_UTC_OFFSET_HOURS = 14;
 const MS_PER_HOUR = 60 * 60 * 1000;
@@ -109,6 +111,8 @@ export const ListPatientsQuery = z.object({
     .string()
     .trim()
     .max(LIST_LIMITS.searchMaxLength, `At most ${LIST_LIMITS.searchMaxLength} characters`)
+    // Tabs and newlines (pasted text) separate terms like spaces do; other control characters fail.
+    .transform((s) => s.replace(SEARCH_TERM_SEPARATOR, ' '))
     .refine(hasNoControlCharacters, CONTROL_CHARACTERS_MESSAGE)
     .refine(
       (s) => searchTerms(s).length <= LIST_LIMITS.searchMaxTerms,
@@ -132,8 +136,10 @@ export type ListPatientsResponse = z.infer<typeof ListPatientsResponse>;
 export const PatientId = z.guid();
 
 /** Splits a search string into its whitespace-separated terms (the API ANDs them). */
-const SEARCH_TERM_SEPARATOR = /\s+/;
-
 export function searchTerms(search: string | undefined): string[] {
   return search?.split(SEARCH_TERM_SEPARATOR).filter(Boolean) ?? [];
 }
+
+/** DELETE /patients/:id answers 200 with this body (an already-deleted id is a 404). */
+export const DeletePatientResponse = z.object({ ok: z.literal(true) });
+export type DeletePatientResponse = z.infer<typeof DeletePatientResponse>;

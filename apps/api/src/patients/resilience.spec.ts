@@ -12,6 +12,7 @@ import type { Actor } from '../auth/decorators.js';
 import { mapError, RetryAfterSeconds } from '../common/error-mapping.js';
 import { MS_PER_SECOND } from '../config/env.js';
 import { CircuitOpenError, InjectedFailureError } from '../common/resilience-errors.js';
+import { PrismaErrorCode } from '../database/database-errors.js';
 import { Prisma } from '../generated/prisma/client.js';
 import { ChaosPatientsRepository } from './chaos-patients.repository.js';
 import type { PatientsRepository } from './patients.repository.js';
@@ -103,11 +104,11 @@ describe('ResilientPatientsRepository', () => {
   it('opens after N consecutive transient failures, then fails fast without calling the database', async () => {
     const inner = fakeRepo(() => Promise.reject(new InjectedFailureError()));
     const resilient = new ResilientPatientsRepository(inner, options);
-    for (let i = 0; i < 3; i++)
+    for (let i = 0; i < options.breakerFailures; i++)
       expect(await errorOf(resilient.list(actor, query))).toBeInstanceOf(InjectedFailureError);
     const error = await errorOf(resilient.list(actor, query));
     expect(error).toBeInstanceOf(CircuitOpenError);
-    expect(inner.list).toHaveBeenCalledTimes(3);
+    expect(inner.list).toHaveBeenCalledTimes(options.breakerFailures);
     expect(mapError(error)).toMatchObject({
       status: HttpStatus.SERVICE_UNAVAILABLE,
       errorCode: ErrorCode.DependencyUnavailable,
@@ -117,13 +118,16 @@ describe('ResilientPatientsRepository', () => {
 
   it('ignores domain errors such as a duplicate email (P2002)', async () => {
     const duplicate = new Prisma.PrismaClientKnownRequestError('dup', {
-      code: 'P2002',
+      code: PrismaErrorCode.UniqueConstraintFailed,
       clientVersion: '7.10.1',
     });
     const inner = fakeRepo(() => Promise.reject(duplicate));
     const resilient = new ResilientPatientsRepository(inner, options);
-    for (let i = 0; i < 5; i++) expect(await errorOf(resilient.list(actor, query))).toBe(duplicate);
-    expect(inner.list).toHaveBeenCalledTimes(5);
+    const attempts = options.breakerFailures + 2; // past the threshold, and still never open
+    for (let i = 0; i < attempts; i++) {
+      expect(await errorOf(resilient.list(actor, query))).toBe(duplicate);
+    }
+    expect(inner.list).toHaveBeenCalledTimes(attempts);
   });
 
   it('a fast call passes straight through', async () => {

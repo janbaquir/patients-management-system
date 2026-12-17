@@ -4,11 +4,13 @@ import type { NestExpressApplication } from '@nestjs/platform-express';
 import request from 'supertest';
 import { createTestApp } from './app.js';
 
-// Its own app, so the throttler's in-memory storage starts empty and attempt 6 is the first 429.
+const LIMIT = 5;
+
+// Its own app, so the throttler's in-memory storage starts empty and attempt LIMIT + 1 is the first 429.
 describe('login rate limit', () => {
   let app: NestExpressApplication;
   beforeAll(async () => {
-    app = await createTestApp();
+    app = await createTestApp({ env: { LOGIN_RATE_LIMIT: String(LIMIT) } });
   });
   afterAll(async () => {
     await app.close();
@@ -19,7 +21,7 @@ describe('login rate limit', () => {
       request(app.getHttpServer())
         .post(ApiPath.Login)
         .send({ email: 'x@test.local', password: 'nope' });
-    for (let i = 1; i <= 5; i++) await attempt().expect(HttpStatus.UNAUTHORIZED);
+    for (let i = 1; i <= LIMIT; i++) await attempt().expect(HttpStatus.UNAUTHORIZED);
     const res = await attempt().expect(HttpStatus.TOO_MANY_REQUESTS);
     expect(res.body).toMatchObject({
       errorCode: ErrorCode.RateLimited,

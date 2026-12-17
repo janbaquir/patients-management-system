@@ -3,7 +3,7 @@ import { PostgreSqlContainer, type StartedPostgreSqlContainer } from '@testconta
 import bcrypt from 'bcrypt';
 import pg from 'pg';
 import type { TestProject } from 'vitest/node';
-import { TEST_USERS } from './users.js';
+import { TEST_BCRYPT_COST, TEST_USERS } from './users.js';
 
 declare module 'vitest' {
   export interface ProvidedContext {
@@ -32,7 +32,7 @@ export async function setup(project: TestProject) {
   for (const u of Object.values(TEST_USERS)) {
     await client.query(
       'INSERT INTO users (id, email, "passwordHash", role) VALUES ($1, $2, $3, $4)',
-      [u.id, u.email, await bcrypt.hash(u.password, 4), u.role],
+      [u.id, u.email, await bcrypt.hash(u.password, TEST_BCRYPT_COST), u.role],
     );
   }
   await client.end();
