@@ -1,5 +1,7 @@
 # Patients Management System
 
+[![CI](https://github.com/janbaquir/patients-management-system/actions/workflows/ci.yml/badge.svg)](https://github.com/janbaquir/patients-management-system/actions/workflows/ci.yml)
+
 A NestJS API (JWT auth, role-based access, a deliberately flaky data layer) and a Next.js web app that reaches it through its own backend-for-frontend.
 
 ## Run with Docker
@@ -80,6 +82,15 @@ pnpm check       # format, lint, typecheck and unit tests (run before every comm
 
 The integration suite covers every endpoint for every role (the RBAC matrix), each error status, paging and search edge cases, the login rate limit, the claims of a real login token, and 503s under simulated faults. The web app was checked by hand: keyboard, 375 px and desktop, light and dark.
 
+## CI/CD and deployment
+
+1. Every pull request is checked automatically before it can merge: format, lint, types, unit tests, the API integration suite on PostgreSQL 18, a migration drift check, both Docker builds and the commit messages.
+2. A merge builds each image once and publishes it. It reaches the server only after an approval in GitHub, as the exact image the checks built.
+3. The server pulls approved versions itself, backs up the database, migrates, and switches over only if the health check passes; otherwise it goes back to the previous version. Any earlier version can be redeployed from GitHub without rebuilding.
+4. GitHub holds no password or key to the server, and no SSH port is open to the internet.
+
+Setup, release steps and the troubleshooting runbook: [`deploy/README.md`](deploy/README.md).
+
 ## Time
 
 The core (everything above) took 3 h 38 min, from creating the repository to this README; the `timebox-core` tag marks it. Work after that tag is listed in the commit history.
@@ -88,7 +99,7 @@ The core (everything above) took 3 h 38 min, from creating the repository to thi
 
 - **Stale-write protection** (ETag / If-Match): the last save wins today; the `version` column is ready.
 - **Frontend tests:** Vitest + Testing Library + MSW for the form and rollback, and a Playwright journey with an axe scan.
-- **Hosting and CI/CD:** added after the timebox (see the commit history).
+- **Hosting and CI/CD** were not part of the core timebox; they were added after it.
 - **A card layout on phones and a session-expiry warning:** the table drops columns instead, and an expired session goes to login.
 
 ## Known limitations
