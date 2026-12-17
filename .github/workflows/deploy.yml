@@ -1,0 +1,164 @@
+# Push to main: CI, then build the images once and push them to GHCR as :sha-<40>, then (after an
+# approval in the production environment) move :production to them. The VM's cron poller sees the
+# move and deploys (deploy/deploy-poll.sh). GitHub holds no credential to the VM.
+# Run workflow (sha): promote an earlier build again, without rebuilding (rollback or redeploy).
+name: Deploy
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+    inputs:
+      sha:
+        description: Full 40-character commit SHA of an earlier build on main to promote again
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+env:
+  IMAGE_NAMESPACE: ghcr.io/${{ github.repository_owner }}/pms
+  HEALTH_STABLE_SECONDS: 60 # the server must report the new sha this long (a rollback would undo it)
+  HEALTH_TIMEOUT_SECONDS: 600
+  HEALTH_POLL_SECONDS: 5
+
+jobs:
+  ci:
+    if: github.event_name == 'push'
+    uses: ./.github/workflows/ci.yml
+
+  build:
+    name: Build and push (${{ matrix.app }})
+    needs: ci
+    if: github.event_name == 'push'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    permissions:
+      contents: read
+      packages: write
+      id-token: write
+      attestations: write
+    strategy:
+      matrix:
+        app: [api, web]
+    steps:
+      - uses: actions/checkout@v7
+      - uses: docker/setup-buildx-action@v4
+      - uses: docker/login-action@v4
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - id: meta
+        uses: docker/metadata-action@v6
+        with:
+          images: ${{ env.IMAGE_NAMESPACE }}-${{ matrix.app }}
+          tags: type=sha,format=long
+      - id: push
+        uses: docker/build-push-action@v7
+        with:
+          context: .
+          file: apps/${{ matrix.app }}/Dockerfile
+          platforms: linux/amd64
+          push: true
+          tags: ${{ steps.meta.outputs.tags }}
+          labels: ${{ steps.meta.outputs.labels }}
+          # Provenance records build args on a public repo: only the commit, never a secret.
+          build-args: GIT_SHA=${{ github.sha }}
+          cache-from: type=gha,scope=${{ matrix.app }}
+          cache-to: type=gha,scope=${{ matrix.app }},mode=max
+      - uses: actions/attest@v4
+        with:
+          subject-name: ${{ env.IMAGE_NAMESPACE }}-${{ matrix.app }}
+          subject-digest: ${{ steps.push.outputs.digest }}
+          push-to-registry: true
+          create-storage-record: false
+      # The VM pulls anonymously. A new package may start private: make it public once (see deploy/README.md).
+      - name: Check the image is publicly pullable
+        env:
+          IMAGE: ${{ env.IMAGE_NAMESPACE }}-${{ matrix.app }}
+          TAG: sha-${{ github.sha }}
+          PUSHED: ${{ steps.push.outputs.digest }}
+        run: |
+          got=$(deploy/ghcr-digest.sh "$IMAGE" "$TAG") || got=''
+          if [ "$got" != "$PUSHED" ]; then
+            echo "::error::$IMAGE:$TAG is not anonymously pullable (got '$got', pushed $PUSHED). Make the package public."
+            exit 1
+          fi
+
+  promote:
+    name: Promote to production
+    needs: build
+    # Runs after a successful build, or on its own (build skipped) for a manual rollback.
+    if: >-
+      !cancelled() && (needs.build.result == 'success' ||
+      (github.event_name == 'workflow_dispatch' && needs.build.result == 'skipped'))
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    environment:
+      name: production # required reviewer: nothing reaches the server without an approval
+      url: ${{ vars.APP_URL }}
+    concurrency:
+      group: production
+      cancel-in-progress: false
+    permissions:
+      contents: read
+      packages: write
+    steps:
+      - uses: actions/checkout@v7
+      - name: Pick the build
+        id: pick
+        env:
+          INPUT_SHA: ${{ inputs.sha }}
+        run: |
+          sha="${INPUT_SHA:-$GITHUB_SHA}"
+          if ! printf '%s' "$sha" | grep -Eq '^[0-9a-f]{40}$'; then
+            echo "::error::Not a full 40-character commit SHA: $sha"
+            exit 1
+          fi
+          echo "sha=$sha" >> "$GITHUB_OUTPUT"
+      - uses: docker/setup-buildx-action@v4
+      - uses: docker/login-action@v4
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - name: Move :production to this build (api first; the VM acts on web's change)
+        env:
+          SHA: ${{ steps.pick.outputs.sha }}
+        run: |
+          for app in api web; do
+            image="$IMAGE_NAMESPACE-$app"
+            want=$(docker buildx imagetools inspect "$image:sha-$SHA" --format '{{json .Manifest}}' | jq -r .digest)
+            docker buildx imagetools create --prefer-index=false -t "$image:production" "$image:sha-$SHA"
+            got=$(docker buildx imagetools inspect "$image:production" --format '{{json .Manifest}}' | jq -r .digest)
+            if [ "$got" != "$want" ]; then
+              echo "::error::$image:production is $got, expected $want"
+              exit 1
+            fi
+            echo "$image:production -> $want"
+          done
+      - name: Wait until the server serves this build
+        env:
+          APP_URL: ${{ vars.APP_URL }}
+          SHA: ${{ steps.pick.outputs.sha }}
+        run: |
+          if [ -z "$APP_URL" ]; then echo "::error::Set APP_URL on the production environment"; exit 1; fi
+          deadline=$(( $(date +%s) + HEALTH_TIMEOUT_SECONDS ))
+          since=''
+          while [ "$(date +%s)" -lt "$deadline" ]; do
+            got=$(curl -fsS --max-time 5 "$APP_URL/api/health" | jq -r '.sha // empty' || true)
+            if [ "$got" = "$SHA" ]; then
+              since=${since:-$(date +%s)}
+              if [ $(( $(date +%s) - since )) -ge "$HEALTH_STABLE_SECONDS" ]; then
+                echo "$APP_URL serves $SHA"
+                exit 0
+              fi
+            else
+              since=''
+            fi
+            sleep "$HEALTH_POLL_SECONDS"
+          done
+          echo "::error::$APP_URL did not serve $SHA for ${HEALTH_STABLE_SECONDS}s within ${HEALTH_TIMEOUT_SECONDS}s. See ~/deploy/logs/deploy.log on the VM."
+          exit 1
