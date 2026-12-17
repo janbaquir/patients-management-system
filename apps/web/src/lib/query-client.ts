@@ -32,7 +32,7 @@ function onError(error: unknown): void {
   if (error.status === (HttpStatus.Unauthorized as number)) {
     redirectToLogin(error.errorCode === ErrorCode.TokenExpired ? LoginReason.Expired : undefined);
   } else if (error.status === (HttpStatus.Forbidden as number)) {
-    toast.error('You do not have permission to do that.');
+    toast.error('You do not have permission to do that');
   }
 }
 

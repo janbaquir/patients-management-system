@@ -29,8 +29,11 @@ const PatientFormDialog = dynamic(
 );
 
 const EMAIL_TAKEN_MESSAGE = 'This email is already in use';
-/** Long enough to read the reference and reach Retry. */
-const ERROR_TOAST_MS = 10_000;
+/**
+ * A failure toast with Retry or Fix holds the only copy of what the user typed, so it stays until
+ * the user acts on it or closes it (the Toaster has a close button).
+ */
+const STICKY_TOAST_DURATION = Number.POSITIVE_INFINITY;
 
 type FocusTarget = () => HTMLElement | null;
 
@@ -92,12 +95,30 @@ const handledGlobally = (error: unknown) =>
   (error.status === (HttpStatus.Unauthorized as number) ||
     error.status === (HttpStatus.Forbidden as number));
 
-function failureToast(message: string, error: unknown, retry: () => void) {
+// Toast copy, one rule for every toast: the title is "<name> added/updated/deleted" or "Couldn't
+// add/update/delete <name>", details go on the lines below it, and no line ends with a period.
+
+/** A toast's lines under the title: what happened to the data, then the reference to quote. */
+function toastDescription(detail?: string, reference?: string): React.ReactNode {
+  if (!detail && !reference) return undefined;
+  return (
+    <>
+      {detail && <span className="block">{detail}</span>}
+      {reference && (
+        <span className="block">
+          Reference: <code className="font-mono">{reference}</code>
+        </span>
+      )}
+    </>
+  );
+}
+
+function failureToast(title: string, error: unknown, retry: () => void, detail?: string) {
   if (handledGlobally(error)) return;
   const reference = error instanceof ApiError ? error.reference : undefined;
-  toast.error(message, {
-    description: reference ? `Reference ${reference}` : undefined,
-    duration: ERROR_TOAST_MS,
+  toast.error(title, {
+    description: toastDescription(detail, reference),
+    duration: STICKY_TOAST_DURATION,
     action: { label: 'Retry', onClick: retry },
   });
 }
@@ -128,7 +149,7 @@ function focusRestoredRow(
   });
 }
 
-const REJECTED_SAVE_MESSAGE = "Couldn't save. Some fields need a fix.";
+const REJECTED_SAVE_DETAIL = 'Some fields need a fix';
 
 /**
  * Owns the create/edit/delete dialogs and the mutations behind them. It sits in the patients
@@ -174,14 +195,24 @@ export function PatientEditorProvider({
   // A save rejected with field errors reopens its form, unless another dialog is open by now:
   // then a toast offers to reopen it, so neither the open dialog nor the rejected input is lost.
   const reopenRejected = useCallback(
-    (next: Omit<Draft, 'key'>) => {
-      if (!draftOpen.current && !deleteOpen.current) {
+    (next: Omit<Draft, 'key'>, title: string) => {
+      const dialogOpen = () => draftOpen.current || deleteOpen.current;
+      if (!dialogOpen()) {
         openDraft(next);
         return;
       }
-      toast.error(REJECTED_SAVE_MESSAGE, {
-        duration: ERROR_TOAST_MS,
-        action: { label: 'Fix', onClick: () => openDraft(next) },
+      toast.error(title, {
+        description: toastDescription(REJECTED_SAVE_DETAIL),
+        duration: STICKY_TOAST_DURATION,
+        action: {
+          label: 'Fix',
+          onClick: (event) => {
+            // Opening it now would replace the dialog that is still open (and its input): the
+            // toast stays until that dialog is closed.
+            if (dialogOpen()) event.preventDefault();
+            else openDraft(next);
+          },
+        },
       });
     },
     [openDraft],
@@ -191,14 +222,15 @@ export function PatientEditorProvider({
     function submit(input: PatientInput) {
       createAsync(input).then(
         (created) =>
-          toast.success('Patient created', {
+          toast.success(`${fullName(created)} added`, {
             action: { label: 'View', onClick: () => router.push(patientRoute(created.id)) },
           }),
         (error: unknown) => {
+          const title = `Couldn't add ${fullName(input)}`;
           const errors = formErrors(error);
           if (errors) {
-            reopenRejected({ mode: FormMode.Create, values: formValuesFrom(input), errors });
-          } else failureToast("Couldn't add the patient.", error, () => submit(input));
+            reopenRejected({ mode: FormMode.Create, values: formValuesFrom(input), errors }, title);
+          } else failureToast(title, error, () => submit(input));
         },
       );
     },
@@ -208,25 +240,27 @@ export function PatientEditorProvider({
   const submitEdit = useCallback(
     function submit(patient: Patient, input: PatientInput, returnFocus?: FocusTarget) {
       updateAsync({ id: patient.id, input }).then(
-        () => toast.success('Changes saved'),
+        (saved) => toast.success(`${fullName(saved)} updated`),
         (error: unknown) => {
+          // The row goes back to the old name, so failures name the patient as they were.
+          const title = `Couldn't update ${fullName(patient)}`;
           const errors = formErrors(error);
           if (errors) {
-            reopenRejected({
-              mode: FormMode.Edit,
-              patient,
-              values: formValuesFrom(input),
-              errors,
-              returnFocus,
-            });
+            reopenRejected(
+              { mode: FormMode.Edit, patient, values: formValuesFrom(input), errors, returnFocus },
+              title,
+            );
           } else if (
             error instanceof ApiError &&
             error.status === (HttpStatus.NotFound as number)
           ) {
-            toast.error('This patient no longer exists.');
+            toast.error(`${fullName(patient)} no longer exists`);
           } else {
-            failureToast("Couldn't save. Your changes were undone.", error, () =>
-              submit(patient, input, returnFocus),
+            failureToast(
+              title,
+              error,
+              () => submit(patient, input, returnFocus),
+              'Your changes were undone',
             );
           }
         },
@@ -240,7 +274,12 @@ export function PatientEditorProvider({
       removeAsync(patient.id).then(
         () => toast.success(`${fullName(patient)} deleted`),
         (error: unknown) => {
-          failureToast("Couldn't delete. The patient was restored.", error, () => confirm(patient));
+          failureToast(
+            `Couldn't delete ${fullName(patient)}`,
+            error,
+            () => confirm(patient),
+            'The patient was restored',
+          );
           focusRestoredRow(patient.id, landing);
         },
       );

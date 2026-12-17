@@ -15,7 +15,7 @@ export default function ErrorPage({
       <p className="text-sm text-muted-foreground">
         The page could not be shown. Try again, and quote the reference if it keeps happening.
       </p>
-      {error.digest && <p className="font-mono text-xs">Reference {error.digest}</p>}
+      {error.digest && <p className="font-mono text-xs">Reference: {error.digest}</p>}
       <Button onClick={reset} className="self-start">
         Try again
       </Button>
