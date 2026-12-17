@@ -1,14 +1,6 @@
 'use client';
 
-import {
-  LIST_LIMITS,
-  type Patient,
-  Permission,
-  type Role,
-  SortField,
-  SortOrder,
-  can,
-} from '@pms/contracts';
+import { LIST_LIMITS, type Patient, SortField, SortOrder } from '@pms/contracts';
 import { keepPreviousData, useQuery } from '@tanstack/react-query';
 import { useQueryStates } from 'nuqs';
 import { useEffect, useMemo } from 'react';
@@ -22,6 +14,7 @@ import { useDataTable } from '@/hooks/use-data-table';
 import { useDebouncedValue } from '@/hooks/use-debounced-value';
 import { ApiError } from '@/lib/api-client';
 import { createDataTableConfig } from '@/lib/data-table-config';
+import { useRememberListSearch } from '@/lib/list-url';
 import { type ListParams, listPatients, patientKeys } from '@/lib/patients-api';
 import { PatientColumn, type RowActions, patientColumns } from './columns';
 
@@ -47,6 +40,7 @@ function useListParams(): ListParams {
   const [{ page, perPage, sort, search }] = useQueryStates(patientsTableConfig.stateParsers, {
     urlKeys: patientsTableConfig.urlKeys,
   });
+  useRememberListSearch();
   const debouncedSearch = useDebouncedValue(search.trim(), SEARCH_DEBOUNCE_MS);
   const first = sort[0];
   return {
@@ -73,11 +67,11 @@ function useResponsiveColumns(setVisibility: (v: Record<string, boolean>) => voi
 }
 
 export interface PatientsTableProps extends RowActions {
-  role: Role;
   onAdd?: () => void;
 }
 
-export function PatientsTable({ role, onEdit, onDelete, onAdd }: PatientsTableProps) {
+/** Edit and Delete appear only when the caller passes them (it checks the role). */
+export function PatientsTable({ onEdit, onDelete, onAdd }: PatientsTableProps) {
   const params = useListParams();
   const query = useQuery({
     queryKey: patientKeys.list(params),
@@ -87,14 +81,7 @@ export function PatientsTable({ role, onEdit, onDelete, onAdd }: PatientsTablePr
   const total = query.data?.total;
   const rows = query.data?.data ?? EMPTY_ROWS;
 
-  const columns = useMemo(
-    () =>
-      patientColumns({
-        onEdit: can(role, Permission.PatientsUpdate) ? onEdit : undefined,
-        onDelete: can(role, Permission.PatientsDelete) ? onDelete : undefined,
-      }),
-    [role, onEdit, onDelete],
-  );
+  const columns = useMemo(() => patientColumns({ onEdit, onDelete }), [onEdit, onDelete]);
 
   const { table } = useDataTable({
     config: patientsTableConfig,
