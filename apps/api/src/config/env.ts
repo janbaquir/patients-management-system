@@ -7,7 +7,7 @@ const rate = (fallback: number) => z.coerce.number().min(0).max(1).default(fallb
 export const EnvSchema = z
   .object({
     NODE_ENV: z.enum(['development', 'test', 'production']).default('development'),
-    DATABASE_URL: z.string().startsWith('postgresql://', 'Must be a postgresql:// URL'),
+    DATABASE_URL: z.string().regex(/^postgres(ql)?:\/\//, 'Must be a postgresql:// URL'),
     PORT: z.coerce.number().int().min(1).max(65535).default(9301),
     JWT_SECRET: z.string().min(32, 'Must be at least 32 characters'),
     JWT_TTL: z

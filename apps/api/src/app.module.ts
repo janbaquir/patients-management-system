@@ -1,19 +1,33 @@
-import { Module } from '@nestjs/common';
+import { type DynamicModule, Module } from '@nestjs/common';
 import { ConfigModule } from '@nestjs/config';
 import { APP_FILTER } from '@nestjs/core';
 import { loggingModule } from './common/logging.js';
 import { ProblemFilter } from './common/problem.filter.js';
-import { validateEnv } from './config/env.js';
+import { type Env, validateEnv } from './config/env.js';
 import { DatabaseModule } from './database/database.module.js';
 import { HealthModule } from './health/health.module.js';
 
-@Module({
-  imports: [
-    ConfigModule.forRoot({ isGlobal: true, cache: true, validate: validateEnv }),
-    loggingModule(),
-    DatabaseModule,
-    HealthModule,
-  ],
-  providers: [{ provide: APP_FILTER, useClass: ProblemFilter }],
-})
-export class AppModule {}
+@Module({})
+export class AppModule {
+  /**
+   * The app with an explicit, already-validated environment. main.ts passes process.env (validated,
+   * so a bad deploy fails fast); the integration tests pass their own, e.g. with chaos forced on.
+   */
+  static forRoot(env: Env = validateEnv(process.env)): DynamicModule {
+    return {
+      module: AppModule,
+      imports: [
+        ConfigModule.forRoot({
+          isGlobal: true,
+          ignoreEnvFile: true,
+          skipProcessEnv: true,
+          load: [() => env],
+        }),
+        loggingModule(),
+        DatabaseModule,
+        HealthModule,
+      ],
+      providers: [{ provide: APP_FILTER, useClass: ProblemFilter }],
+    };
+  }
+}
