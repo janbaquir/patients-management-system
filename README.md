@@ -70,6 +70,10 @@ pnpm check       # format, lint, typecheck and unit tests (run before every comm
 
 The integration suite covers every endpoint for every role (the RBAC matrix), each error status, paging and search edge cases, the login rate limit, the claims of a real login token, and 503s under simulated faults. The web app was checked by hand: keyboard, 375 px and desktop, light and dark.
 
+## Time
+
+The core (everything above) took 3 h 38 min, from creating the repository to this README; the `timebox-core` tag marks it. Work after that tag is listed in the commit history.
+
 ## What I cut
 
 - **Stale-write protection** (ETag / If-Match): the last save wins today; the `version` column is ready.
