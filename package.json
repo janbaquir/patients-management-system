@@ -12,6 +12,17 @@
     "typecheck": "pnpm -r typecheck",
     "test": "pnpm -r test",
     "test:int": "pnpm -F @pms/api test:int",
-    "db:up": "docker compose up -d --wait db"
+    "db:up": "docker compose up -d --wait db",
+    "prepare": "husky"
+  },
+  "devDependencies": {
+    "@commitlint/cli": "21.3.0",
+    "@commitlint/config-conventional": "21.3.0",
+    "husky": "9.1.7",
+    "lint-staged": "17.7.0",
+    "prettier": "catalog:"
+  },
+  "lint-staged": {
+    "*": "prettier --write --ignore-unknown"
   }
 }
