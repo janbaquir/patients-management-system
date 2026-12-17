@@ -10,13 +10,7 @@ import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { DropdownMenuItem, DropdownMenuSeparator } from '@/components/ui/dropdown-menu';
 import type { DataTableFeatures } from '@/lib/data-table-features';
-import {
-  ageInYears,
-  formatDob,
-  formatPhone,
-  formatTimestamp,
-  fullName,
-} from '@/lib/patient-format';
+import { formatAge, formatDob, formatPhone, formatTimestamp, fullName } from '@/lib/patient-format';
 import { isTempId, useIsSaving } from '@/lib/patient-mutations';
 import { patientRoute } from '@/lib/routes';
 
@@ -58,7 +52,7 @@ export function patientColumns({ onEdit, onDelete }: RowActions): Column[] {
       cell: ({ row }) => (
         <span className="tabular-nums">
           {formatDob(row.original.dob)}{' '}
-          <span className="text-muted-foreground">({ageInYears(row.original.dob)})</span>
+          <span className="text-muted-foreground">({formatAge(row.original.dob)})</span>
         </span>
       ),
     },
@@ -67,7 +61,9 @@ export function patientColumns({ onEdit, onDelete }: RowActions): Column[] {
       accessorKey: 'email',
       meta: { label: 'Email' },
       size: EMAIL_COLUMN_WIDTH,
-      header: ({ column }) => <DataTableColumnHeader column={column} label="Email" />,
+      // The API sorts by name and date of birth only: the other columns get a plain label, not a
+      // sort menu (they still hide and show from the View menu).
+      header: 'Email',
       // Long addresses end in an ellipsis instead of running into the phone column.
       cell: ({ row }) => (
         <span className="block truncate" title={row.original.email}>
@@ -79,7 +75,7 @@ export function patientColumns({ onEdit, onDelete }: RowActions): Column[] {
       id: PatientColumn.Phone,
       accessorKey: 'phoneNumber',
       meta: { label: 'Phone' },
-      header: ({ column }) => <DataTableColumnHeader column={column} label="Phone" />,
+      header: 'Phone',
       cell: ({ row }) => (
         <span className="tabular-nums">{formatPhone(row.original.phoneNumber)}</span>
       ),
@@ -88,7 +84,7 @@ export function patientColumns({ onEdit, onDelete }: RowActions): Column[] {
       id: PatientColumn.Updated,
       accessorKey: 'updatedAt',
       meta: { label: 'Updated' },
-      header: ({ column }) => <DataTableColumnHeader column={column} label="Updated" />,
+      header: 'Updated',
       cell: ({ row }) => (
         <span className="text-muted-foreground tabular-nums">
           {formatTimestamp(row.original.updatedAt)}

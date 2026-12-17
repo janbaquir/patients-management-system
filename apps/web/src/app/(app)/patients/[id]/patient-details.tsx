@@ -13,13 +13,7 @@ import { Skeleton } from '@/components/ui/skeleton';
 import { ApiError } from '@/lib/api-client';
 import { HttpStatus } from '@/lib/http-status';
 import { useListHref } from '@/lib/list-url';
-import {
-  ageInYears,
-  formatDob,
-  formatPhone,
-  formatTimestamp,
-  fullName,
-} from '@/lib/patient-format';
+import { formatAge, formatDob, formatPhone, formatTimestamp, fullName } from '@/lib/patient-format';
 import { getPatient, patientKeys } from '@/lib/patients-api';
 import { usePatientEditor } from '../patient-editor';
 
@@ -137,7 +131,7 @@ function PatientCard({
       'Date of birth',
       <span key="dob" className="tabular-nums">
         {formatDob(patient.dob)}{' '}
-        <span className="text-muted-foreground">({ageInYears(patient.dob)} years)</span>
+        <span className="text-muted-foreground">({formatAge(patient.dob)})</span>
       </span>,
     ],
     [

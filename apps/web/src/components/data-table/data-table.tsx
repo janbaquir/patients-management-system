@@ -45,7 +45,7 @@ interface DataTableProps<TData extends RowData> extends React.ComponentProps<'di
   stickyHeader?: boolean;
   /** Shown instead of "No results." (owned edit: empty states differ for search vs no data). */
   emptyState?: React.ReactNode;
-  /** Replaces the computed result status, e.g. "Showing 11-20 of 134 patients". */
+  /** Replaces the computed result status, e.g. "Showing 11–20 of 134 patients". */
   statusText?: string;
 }
 

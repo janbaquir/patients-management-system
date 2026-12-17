@@ -150,6 +150,8 @@ function focusRestoredRow(
 }
 
 const REJECTED_SAVE_DETAIL = 'Some fields need a fix';
+/** The list refetches in its own sort order, so a new patient may land on another page. */
+const CREATED_DETAIL = 'Listed in sort order, maybe on another page';
 
 /**
  * Owns the create/edit/delete dialogs and the mutations behind them. It sits in the patients
@@ -223,6 +225,7 @@ export function PatientEditorProvider({
       createAsync(input).then(
         (created) =>
           toast.success(`${fullName(created)} added`, {
+            description: toastDescription(CREATED_DETAIL),
             action: { label: 'View', onClick: () => router.push(patientRoute(created.id)) },
           }),
         (error: unknown) => {

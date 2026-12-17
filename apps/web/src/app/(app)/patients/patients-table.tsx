@@ -16,6 +16,7 @@ import { ApiError } from '@/lib/api-client';
 import { HttpStatus } from '@/lib/http-status';
 import { createDataTableConfig } from '@/lib/data-table-config';
 import { useRememberListSearch } from '@/lib/list-url';
+import { formatCount, formatNumber } from '@/lib/patient-format';
 import { type ListParams, listPatients, patientKeys } from '@/lib/patients-api';
 import { PatientColumn, type RowActions, patientColumns } from './columns';
 
@@ -50,6 +51,15 @@ const toApiSearch = (search: string) =>
     .slice(0, LIST_LIMITS.searchMaxTerms)
     .join(' ')
     .slice(0, LIST_LIMITS.searchMaxLength) || undefined;
+
+/** "Showing 11–20 of 134 patients"; a page with one row says "Showing 1 of 1 patient". */
+function describeRange({ page, limit }: ListParams, total: number): string {
+  const first = (page - 1) * limit + 1;
+  const last = Math.min(page * limit, total);
+  const range =
+    first === last ? formatNumber(first) : `${formatNumber(first)}–${formatNumber(last)}`;
+  return `Showing ${range} of ${formatCount(total, 'patient')}`;
+}
 
 const sameParams = (a: ListParams, b: ListParams) =>
   (Object.keys(a) as (keyof ListParams)[]).every((key) => a[key] === b[key]);
@@ -120,6 +130,8 @@ export function PatientsTable({ onEdit, onDelete, onAdd }: PatientsTableProps) {
     rowCount: total,
     getRowId: (row) => row.id,
     enableMultiSort: false,
+    // The API always sorts: picking the checked Asc/Desc again keeps it instead of clearing it.
+    enableSortingRemoval: false,
     initialState: {
       columnPinning: { start: [PatientColumn.Patient], end: [PatientColumn.Actions] },
     },
@@ -131,10 +143,8 @@ export function PatientsTable({ onEdit, onDelete, onAdd }: PatientsTableProps) {
   );
 
   const refetching = query.isPlaceholderData && query.isFetching;
-  const first = total ? (params.page - 1) * params.limit + 1 : 0;
-  const last = total ? Math.min(params.page * params.limit, total) : 0;
   const rangeText = total
-    ? `Showing ${first}-${last} of ${total} patients`
+    ? describeRange(params, total)
     : params.search
       ? 'No matching patients'
       : 'No patients';

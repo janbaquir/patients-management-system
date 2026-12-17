@@ -85,7 +85,8 @@ function DataTableColumnHeaderMenu<TData extends RowData, TValue>({
 
   function onSortDirectionChange(direction: SortDirection) {
     if (sortDirection === direction) {
-      column.clearSorting();
+      // Owned edit: a table that must stay sorted (enableSortingRemoval: false) keeps its sort.
+      if (column.table.options.enableSortingRemoval !== false) column.clearSorting();
       return;
     }
 
