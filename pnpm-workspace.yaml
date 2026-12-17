@@ -7,7 +7,7 @@ catalog:
   zod: 4.6.7
   vitest: 5.1.2
   '@vitest/coverage-v8': 5.1.2
-  '@types/node': ^24
+  '@types/node': ^26
   prettier: 3.10.3
 
 allowBuilds:
