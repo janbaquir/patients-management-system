@@ -17,6 +17,8 @@ interface DataTableSkeletonProps extends React.ComponentProps<'div'> {
   rowCount?: number;
   filterCount?: number;
   cellWidths?: string[];
+  /** Owned edit: per-column classes, e.g. to hide the same columns as the table at a breakpoint. */
+  cellClassNames?: string[];
   withViewOptions?: boolean;
   withPagination?: boolean;
   shrinkZero?: boolean;
@@ -27,6 +29,7 @@ export function DataTableSkeleton({
   rowCount = 10,
   filterCount = 0,
   cellWidths = ['auto'],
+  cellClassNames = [],
   withViewOptions = true,
   withPagination = true,
   shrinkZero = false,
@@ -66,6 +69,7 @@ export function DataTableSkeleton({
               {Array.from({ length: columnCount }).map((_, j) => (
                 <TableHead
                   key={j}
+                  className={cellClassNames[j]}
                   style={{
                     width: cozyCellWidths[j],
                     minWidth: shrinkZero ? cozyCellWidths[j] : 'auto',
@@ -82,6 +86,7 @@ export function DataTableSkeleton({
                 {Array.from({ length: columnCount }).map((_, j) => (
                   <TableCell
                     key={j}
+                    className={cellClassNames[j]}
                     style={{
                       width: cozyCellWidths[j],
                       minWidth: shrinkZero ? cozyCellWidths[j] : 'auto',

@@ -14,9 +14,6 @@ import { formatAge, formatDob, formatPhone, formatTimestamp, fullName } from '@/
 import { isTempId, useIsSaving } from '@/lib/patient-mutations';
 import { patientRoute } from '@/lib/routes';
 
-/** Wide enough for most addresses; longer ones are truncated with the full value in a tooltip. */
-const EMAIL_COLUMN_WIDTH = 260;
-
 export enum PatientColumn {
   Patient = SortField.LastName,
   Dob = SortField.Dob,
@@ -25,6 +22,25 @@ export enum PatientColumn {
   Updated = 'updatedAt',
   Actions = 'actions',
 }
+
+/** Column widths in px from md up (the rest use tanstack's 150); extra space is shared out. */
+enum ColumnWidth {
+  /** The date and the age in years on one line. */
+  Dob = 170,
+  /** Wide enough for most addresses; longer ones end in an ellipsis, full value in a tooltip. */
+  Email = 260,
+}
+
+/**
+ * Below md only Patient, Date of birth and Actions show. These widths fit them on a 360 px phone
+ * without sideways scrolling (130 + 130 + 60 = 320 px); the age then goes under the date, and the
+ * Actions cell holds the 44 px trigger plus 8 px of padding on each side.
+ */
+export const PHONE_COLUMN_WIDTHS: Record<string, number> = {
+  [PatientColumn.Patient]: 130,
+  [PatientColumn.Dob]: 130,
+  [PatientColumn.Actions]: 60,
+};
 
 export interface RowActions {
   /** Present only when the user may edit (the role gate lives in the caller). */
@@ -48,19 +64,23 @@ export function patientColumns({ onEdit, onDelete }: RowActions): Column[] {
       id: PatientColumn.Dob,
       accessorKey: 'dob',
       meta: { label: 'Date of birth' },
+      size: ColumnWidth.Dob,
       header: ({ column }) => <DataTableColumnHeader column={column} label="Date of birth" />,
+      // One line when the column has room for it, else the age goes under the date (phones).
       cell: ({ row }) => (
-        <span className="tabular-nums">
-          {formatDob(row.original.dob)}{' '}
-          <span className="text-muted-foreground">({formatAge(row.original.dob)})</span>
-        </span>
+        <div className="@container">
+          <span className="flex flex-col tabular-nums @min-[11rem]:block">
+            <span>{formatDob(row.original.dob)}</span>{' '}
+            <span className="text-muted-foreground">({formatAge(row.original.dob)})</span>
+          </span>
+        </div>
       ),
     },
     {
       id: PatientColumn.Email,
       accessorKey: 'email',
       meta: { label: 'Email' },
-      size: EMAIL_COLUMN_WIDTH,
+      size: ColumnWidth.Email,
       // The API sorts by name and date of birth only: the other columns get a plain label, not a
       // sort menu (they still hide and show from the View menu).
       header: 'Email',
@@ -125,16 +145,22 @@ export function patientColumns({ onEdit, onDelete }: RowActions): Column[] {
 function PatientCell({ patient }: { patient: Patient }) {
   const saving = useIsSaving(patient.id);
   const name = `${patient.lastName}, ${patient.firstName}`;
+  // Below md the link itself is the 44 px touch target. Long names end in an ellipsis and keep
+  // the Saving badge in view.
   return (
-    <span className="inline-flex min-h-11 items-center gap-2 md:min-h-0">
+    <span className="flex min-w-0 items-center gap-2">
       {isTempId(patient.id) ? (
-        <span className="font-medium">{name}</span>
+        <span className="truncate font-medium" title={name}>
+          {name}
+        </span>
       ) : (
         <Link
           href={patientRoute(patient.id)}
-          className="font-medium underline-offset-4 hover:underline"
+          className="flex min-h-11 min-w-0 items-center font-medium underline-offset-4 hover:underline md:min-h-0"
         >
-          {name}
+          <span className="truncate" title={name}>
+            {name}
+          </span>
         </Link>
       )}
       {saving && <Badge variant="secondary">Saving…</Badge>}

@@ -35,6 +35,11 @@ const Toaster = ({ ...props }: ToasterProps) => {
       toastOptions={{
         classNames: {
           toast: 'cn-toast',
+          // Owned edit: touch targets below md. Sonner's CSS is unlayered, so these need `!`. The
+          // close button keeps its 20 px circle; a hit area 13 px past its padding makes it 44 px.
+          actionButton: 'max-md:h-11! max-md:px-3!',
+          cancelButton: 'max-md:h-11! max-md:px-3!',
+          closeButton: 'max-md:after:absolute max-md:after:-inset-3.25',
         },
       }}
       {...props}

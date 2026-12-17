@@ -18,14 +18,15 @@ import { createDataTableConfig } from '@/lib/data-table-config';
 import { useRememberListSearch } from '@/lib/list-url';
 import { formatCount, formatNumber } from '@/lib/patient-format';
 import { type ListParams, listPatients, patientKeys } from '@/lib/patients-api';
-import { PatientColumn, type RowActions, patientColumns } from './columns';
+import { PHONE_COLUMN_WIDTHS, PatientColumn, type RowActions, patientColumns } from './columns';
 
 const SEARCH_DEBOUNCE_MS = 300;
 const PAGE_SIZE_OPTIONS = [10, 20, 50] as const;
 /** While the total is unknown, tanstack treats -1 as "more pages may exist". */
 const UNKNOWN_PAGE_COUNT = -1;
 const EMPTY_ROWS: Patient[] = [];
-const SKELETON_COLUMNS = 6;
+/** Below md, loading rows are as tall as real ones (the 44 px name link plus the cell padding). */
+const SKELETON_TOUCH_ROWS = 'max-md:[&_td]:h-15 max-md:[&_th]:h-11';
 const SEARCH_INPUT_SELECTOR = '[data-slot=data-table-toolbar] input';
 const focusSearch = () => document.querySelector<HTMLInputElement>(SEARCH_INPUT_SELECTOR)?.focus();
 const refocusSearchIfLost = () => {
@@ -91,8 +92,24 @@ function useListParams(): ListParams {
   return typing ? settled : params;
 }
 
-/** Columns hide by priority on small screens: email from md, phone from lg, updated from xl. */
-function useResponsiveColumns(setVisibility: (v: Record<string, boolean>) => void) {
+/** The loading skeleton hides the same columns as useResponsiveColumns, at the same breakpoints. */
+const SKELETON_HIDDEN_BELOW: Partial<Record<string, string>> = {
+  [PatientColumn.Email]: 'hidden md:table-cell',
+  [PatientColumn.Phone]: 'hidden lg:table-cell',
+  [PatientColumn.Updated]: 'hidden xl:table-cell',
+};
+
+/** From md up every column uses the size its definition gives. */
+const DEFAULT_COLUMN_WIDTHS: Record<string, number> = {};
+
+/**
+ * Columns hide by priority on small screens: email from md, phone from lg, updated from xl. Below
+ * md the columns left get phone widths, so the table fits the screen.
+ */
+function useResponsiveColumns(
+  setVisibility: (visibility: Record<string, boolean>) => void,
+  setSizing: (sizing: Record<string, number>) => void,
+) {
   const md = useMediaQuery(Breakpoint.Md);
   const lg = useMediaQuery(Breakpoint.Lg);
   const xl = useMediaQuery(Breakpoint.Xl);
@@ -102,7 +119,8 @@ function useResponsiveColumns(setVisibility: (v: Record<string, boolean>) => voi
       [PatientColumn.Phone]: lg,
       [PatientColumn.Updated]: xl,
     });
-  }, [md, lg, xl, setVisibility]);
+    setSizing(md ? DEFAULT_COLUMN_WIDTHS : PHONE_COLUMN_WIDTHS);
+  }, [md, lg, xl, setVisibility, setSizing]);
 }
 
 export interface PatientsTableProps extends RowActions {
@@ -136,7 +154,7 @@ export function PatientsTable({ onEdit, onDelete, onAdd }: PatientsTableProps) {
       columnPinning: { start: [PatientColumn.Patient], end: [PatientColumn.Actions] },
     },
   });
-  useResponsiveColumns(table.setColumnVisibility);
+  useResponsiveColumns(table.setColumnVisibility, table.setColumnSizing);
 
   const toolbar = (
     <DataTableToolbar table={table} globalFilterPlaceholder="Search name, email, phone" />
@@ -161,9 +179,11 @@ export function PatientsTable({ onEdit, onDelete, onAdd }: PatientsTableProps) {
       {toolbar}
       {query.isPending ? (
         <DataTableSkeleton
-          columnCount={SKELETON_COLUMNS}
+          columnCount={columns.length}
+          cellClassNames={columns.map((column) => SKELETON_HIDDEN_BELOW[column.id ?? ''] ?? '')}
           rowCount={params.limit}
           withViewOptions={false}
+          className={SKELETON_TOUCH_ROWS}
         />
       ) : query.isError && !query.data ? (
         <ListError
