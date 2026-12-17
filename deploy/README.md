@@ -35,7 +35,8 @@ rollback   → Actions › Deploy › Run workflow with an earlier commit: promo
    git clone https://github.com/janbaquir/patients-management-system.git ~/deploy/pms
    mkdir -p ~/deploy/backups ~/deploy/logs && cd ~/deploy/pms
    deploy/make-env.sh <PUBLIC_IP>                      # starts on the Let's Encrypt staging issuer
-   GIT_SHA=$(git rev-parse HEAD) deploy/dcp.sh up -d --build --wait
+   deploy/dcp.sh build && deploy/dcp.sh run --rm migrate && deploy/dcp.sh run --rm seed
+   deploy/dcp.sh up -d --wait                          # /api/health reports sha "dev" until CI deploys
    curl -fsS http://127.0.0.1:9081/api/health/ready    # then, from outside: https://<PUBLIC_IP>:9443
    ```
    Once the staging certificate appears, switch `.env.prod` to production: `ACME_DIRECTORY=https://acme-v02.api.letsencrypt.org/directory` and `ACME_STATE_DIR=/var/lib/nginx-acme/production` (a new directory, or NGINX keeps serving the cached staging certificate). Then `deploy/dcp.sh up -d --wait` and `deploy/tls-check.sh`.
@@ -59,7 +60,14 @@ rollback   → Actions › Deploy › Run workflow with an earlier commit: promo
 3. **Certificate:** `deploy/tls-check.sh; echo $?` and `deploy/dcp.sh logs nginx | grep -i acme`. Issuance and renewal need port 80 reachable from the internet.
 4. **App:** `deploy/dcp.sh logs --since 10m web api`. Every request has an id: the `rid` in NGINX's log is the `requestId` in the API's log and the reference users see in error toasts.
 5. **Deploy:** `~/deploy/logs/deploy.log`, `~/deploy/state/`, and the `API_IMAGE`/`WEB_IMAGE` lines in `.env.prod` (what runs now).
-6. **Restore a dump:** `deploy/dcp.sh exec -T db pg_restore --clean --if-exists -U pms -d pms < ~/deploy/backups/<file>.dump`.
+6. **A migration failed** (`deploy.log` shows a Prisma P3018 or P3009): the previous build keeps running, but Prisma has recorded the failure and refuses every later migration. Restore the dump `deploy.sh` took just before (step 7), which also removes that record; then fix the migration in a new pull request.
+7. **Restore a dump.** It replaces all data, and the schema goes back to the dump's, so afterwards run the build that matches it (Roll back above):
+   ```bash
+   deploy/dcp.sh stop nginx web api
+   deploy/dcp.sh exec -T db sh -c 'psql -v ON_ERROR_STOP=1 -U "$POSTGRES_USER" -d "$POSTGRES_DB" -c "DROP SCHEMA public CASCADE; CREATE SCHEMA public;"'
+   deploy/dcp.sh exec -T db sh -c 'pg_restore --single-transaction --exit-on-error -U "$POSTGRES_USER" -d "$POSTGRES_DB"' < ~/deploy/backups/<file>.dump
+   deploy/dcp.sh up -d --wait --no-deps api web nginx
+   ```
 
 ## Limits of a bare-IP deployment
 

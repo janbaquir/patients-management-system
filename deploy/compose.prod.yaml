@@ -14,17 +14,24 @@ services:
     stop_grace_period: 30s
     logging: *logging
 
+  # One-shots run only when named: deploy.sh migrates before every deploy, setup seeds once
+  # (deploy/README.md). So `up` never reruns them, and a failed migration can't block it.
   migrate:
     image: ${API_IMAGE:-pms-prod-api:local}
+    profiles: [setup]
     logging: *logging
 
   seed:
     image: ${API_IMAGE:-pms-prod-api:local}
+    profiles: [setup]
     logging: *logging
 
   api:
     image: ${API_IMAGE:-pms-prod-api:local}
     ports: !reset []
+    depends_on: !override # not on seed and migrate, which run only when named
+      db:
+        condition: service_healthy
     environment:
       JWT_TTL: ${JWT_TTL:-30m}
     logging: *logging
