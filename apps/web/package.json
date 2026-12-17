@@ -9,9 +9,11 @@
     "lint": "eslint"
   },
   "dependencies": {
+    "@pms/contracts": "workspace:*",
     "next": "16.5.2",
     "react": "19.3.1",
-    "react-dom": "19.3.1"
+    "react-dom": "19.3.1",
+    "zod": "catalog:"
   },
   "devDependencies": {
     "@tailwindcss/postcss": "4.3.5",
