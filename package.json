@@ -1,0 +1,17 @@
+{
+  "name": "patients-management-system",
+  "private": true,
+  "packageManager": "pnpm@12.29.0",
+  "engines": {
+    "node": ">=24.15"
+  },
+  "scripts": {
+    "dev": "pnpm -F @pms/contracts build && pnpm -r --parallel --filter \"./apps/*\" dev",
+    "build": "pnpm -r build",
+    "lint": "pnpm -r lint",
+    "typecheck": "pnpm -r typecheck",
+    "test": "pnpm -r test",
+    "test:int": "pnpm -F @pms/api test:int",
+    "db:up": "docker compose up -d --wait db"
+  }
+}
