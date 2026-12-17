@@ -14,7 +14,7 @@ import {
   DialogHeader,
   DialogTitle,
 } from '@/components/ui/dialog';
-import { Field, FieldError, FieldGroup, FieldLabel } from '@/components/ui/field';
+import { Field, FieldDescription, FieldError, FieldGroup, FieldLabel } from '@/components/ui/field';
 import { Input } from '@/components/ui/input';
 import { DOB_MIN, PatientFormSchema, type PatientFormValues } from '@/lib/patient-form';
 
@@ -34,14 +34,51 @@ interface FieldSpec {
   type: string;
   autoComplete: string;
   inputMode?: 'tel' | 'email';
+  /** An example value; the label stays the field's name (a placeholder never replaces it). */
+  placeholder?: string;
+  /** A short format hint under the field, linked with aria-describedby. */
+  hint?: string;
 }
 
 const FIELDS: FieldSpec[] = [
-  { name: 'firstName', label: 'First name', type: 'text', autoComplete: 'given-name' },
-  { name: 'lastName', label: 'Last name', type: 'text', autoComplete: 'family-name' },
-  { name: 'email', label: 'Email', type: 'email', autoComplete: 'email', inputMode: 'email' },
-  { name: 'phoneNumber', label: 'Phone', type: 'tel', autoComplete: 'tel', inputMode: 'tel' },
-  { name: 'dob', label: 'Date of birth', type: 'date', autoComplete: 'bday' },
+  {
+    name: 'firstName',
+    label: 'First name',
+    type: 'text',
+    autoComplete: 'given-name',
+    placeholder: 'e.g. Ada',
+  },
+  {
+    name: 'lastName',
+    label: 'Last name',
+    type: 'text',
+    autoComplete: 'family-name',
+    placeholder: 'e.g. Lovelace',
+  },
+  {
+    name: 'email',
+    label: 'Email',
+    type: 'email',
+    autoComplete: 'email',
+    inputMode: 'email',
+    placeholder: 'name@example.com',
+  },
+  {
+    name: 'phoneNumber',
+    label: 'Phone',
+    type: 'tel',
+    autoComplete: 'tel',
+    inputMode: 'tel',
+    placeholder: '(415) 555-0123',
+    hint: 'Non-US numbers start with + and the country code.',
+  },
+  {
+    name: 'dob',
+    label: 'Date of birth',
+    type: 'date',
+    autoComplete: 'bday',
+    hint: 'From 1900 to today.',
+  },
 ];
 const FIELD_NAMES = new Set<string>(FIELDS.map((f) => f.name));
 
@@ -111,6 +148,9 @@ export function PatientFormDialog({
               const error = errors[spec.name];
               const inputId = `${formId}-${spec.name}`;
               const errorId = `${inputId}-error`;
+              const hintId = `${inputId}-hint`;
+              const describedBy =
+                [spec.hint && hintId, error && errorId].filter(Boolean).join(' ') || undefined;
               return (
                 <Field key={spec.name} data-invalid={error ? true : undefined}>
                   <FieldLabel htmlFor={inputId}>{spec.label}</FieldLabel>
@@ -121,12 +161,14 @@ export function PatientFormDialog({
                     autoComplete={spec.autoComplete}
                     aria-required
                     aria-invalid={error ? true : undefined}
-                    aria-describedby={error ? errorId : undefined}
+                    aria-describedby={describedBy}
+                    placeholder={spec.placeholder}
                     min={spec.type === 'date' ? DOB_MIN : undefined}
                     max={spec.type === 'date' ? localToday() : undefined}
                     className="h-11 text-base md:h-9 md:text-sm"
                     {...form.register(spec.name)}
                   />
+                  {spec.hint && <FieldDescription id={hintId}>{spec.hint}</FieldDescription>}
                   {error && <FieldError id={errorId}>{error.message}</FieldError>}
                 </Field>
               );

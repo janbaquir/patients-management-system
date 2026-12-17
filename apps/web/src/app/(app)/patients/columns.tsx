@@ -20,6 +20,9 @@ import {
 import { isTempId, useIsSaving } from '@/lib/patient-mutations';
 import { patientRoute } from '@/lib/routes';
 
+/** Wide enough for most addresses; longer ones are truncated with the full value in a tooltip. */
+const EMAIL_COLUMN_WIDTH = 260;
+
 export enum PatientColumn {
   Patient = SortField.LastName,
   Dob = SortField.Dob,
@@ -63,7 +66,14 @@ export function patientColumns({ onEdit, onDelete }: RowActions): Column[] {
       id: PatientColumn.Email,
       accessorKey: 'email',
       meta: { label: 'Email' },
+      size: EMAIL_COLUMN_WIDTH,
       header: ({ column }) => <DataTableColumnHeader column={column} label="Email" />,
+      // Long addresses end in an ellipsis instead of running into the phone column.
+      cell: ({ row }) => (
+        <span className="block truncate" title={row.original.email}>
+          {row.original.email}
+        </span>
+      ),
     },
     {
       id: PatientColumn.Phone,

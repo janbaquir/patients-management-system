@@ -27,6 +27,7 @@ export function LoginForm({ next }: { next?: string }) {
             name="email"
             type="email"
             autoComplete="username"
+            placeholder="you@example.com"
             required
             defaultValue={state.email}
             aria-invalid={!!state.fieldErrors?.email || undefined}
@@ -44,6 +45,7 @@ export function LoginForm({ next }: { next?: string }) {
             name="password"
             type="password"
             autoComplete="current-password"
+            placeholder="Your password"
             required
             aria-invalid={!!state.fieldErrors?.password || undefined}
             aria-describedby={state.fieldErrors?.password ? 'password-error' : undefined}

@@ -126,7 +126,9 @@ export function PatientsTable({ onEdit, onDelete, onAdd }: PatientsTableProps) {
   });
   useResponsiveColumns(table.setColumnVisibility);
 
-  const toolbar = <DataTableToolbar table={table} globalFilterPlaceholder="Search patients" />;
+  const toolbar = (
+    <DataTableToolbar table={table} globalFilterPlaceholder="Search name, email, phone" />
+  );
 
   const refetching = query.isPlaceholderData && query.isFetching;
   const first = total ? (params.page - 1) * params.limit + 1 : 0;

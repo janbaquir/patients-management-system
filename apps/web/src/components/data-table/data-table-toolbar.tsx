@@ -60,7 +60,7 @@ export function DataTableToolbar<TData extends RowData>({
       className={cn('flex w-full flex-wrap items-start justify-between gap-2 p-1', className)}
       {...props}
     >
-      <div className="flex min-w-[min(100%,24rem)] flex-1 flex-wrap items-center gap-2">
+      <div className="flex min-w-0 flex-1 flex-wrap items-center gap-2">
         {globalFilterPlaceholder && table.options.enableGlobalFilter !== false ? (
           <Subscribe
             source={table.atoms.globalFilter}
@@ -72,7 +72,7 @@ export function DataTableToolbar<TData extends RowData>({
                 placeholder={globalFilterPlaceholder}
                 value={globalFilter}
                 onChange={(event) => table.setGlobalFilter(event.target.value)}
-                className="w-40 text-ellipsis lg:w-56"
+                className="w-full text-ellipsis sm:w-72"
               />
             )}
           </Subscribe>
