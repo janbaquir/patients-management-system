@@ -30,10 +30,11 @@ set_images() {
   mv "$tmp" "$env_file"
 }
 smoke() { curl -fsS -o /dev/null --retry 10 --retry-delay 2 --retry-all-errors "$smoke_url"; }
+# The app services only (migrate and seed run only when named). --no-deps leaves db alone.
+up_app() { "$dcp" up -d --wait --no-deps api web nginx; }
 # Explicit && chains: set -e doesn't apply inside a function called as an if condition.
 run_pair() {
-  set_images "$1" "$2" && "$dcp" pull --quiet api web && "$dcp" run --rm migrate &&
-    "$dcp" up -d --wait && smoke
+  set_images "$1" "$2" && "$dcp" pull --quiet api web && "$dcp" run --rm migrate && up_app && smoke
 }
 
 log "deploying api $1, web $2"
@@ -47,7 +48,7 @@ fi
 
 log "deploy failed; rolling back to ${old_web:-the local build}"
 printf '%s\n' "$2" > "$state/failed-web"
-if set_images "$old_api" "$old_web" && "$dcp" up -d --wait && smoke; then
+if set_images "$old_api" "$old_web" && up_app && smoke; then
   log "rolled back"
 else
   log "ROLLBACK FAILED: check deploy/dcp.sh ps and logs"
