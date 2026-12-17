@@ -32,7 +32,6 @@ interface FieldSpec {
   name: FieldPath<PatientFormValues>;
   label: string;
   type: string;
-  autoComplete: string;
   inputMode?: 'tel' | 'email';
   /** An example value; the label stays the field's name (a placeholder never replaces it). */
   placeholder?: string;
@@ -45,21 +44,18 @@ const FIELDS: FieldSpec[] = [
     name: 'firstName',
     label: 'First name',
     type: 'text',
-    autoComplete: 'given-name',
     placeholder: 'e.g. Ada',
   },
   {
     name: 'lastName',
     label: 'Last name',
     type: 'text',
-    autoComplete: 'family-name',
     placeholder: 'e.g. Lovelace',
   },
   {
     name: 'email',
     label: 'Email',
     type: 'email',
-    autoComplete: 'email',
     inputMode: 'email',
     placeholder: 'name@example.com',
   },
@@ -67,7 +63,6 @@ const FIELDS: FieldSpec[] = [
     name: 'phoneNumber',
     label: 'Phone',
     type: 'tel',
-    autoComplete: 'tel',
     inputMode: 'tel',
     placeholder: '(415) 555-0123',
     hint: 'Non-US numbers start with + and the country code.',
@@ -76,7 +71,6 @@ const FIELDS: FieldSpec[] = [
     name: 'dob',
     label: 'Date of birth',
     type: 'date',
-    autoComplete: 'bday',
     hint: 'From 1900 to today.',
   },
 ];
@@ -128,9 +122,12 @@ export function PatientFormDialog({
   const copy = COPY[mode];
 
   return (
-    <Dialog open onOpenChange={(open) => !open && onClose()}>
+    // A stray click on the backdrop must not throw away what was typed: only Escape, the X and
+    // Cancel close the form.
+    <Dialog open disablePointerDismissal onOpenChange={(open) => !open && onClose()}>
+      {/* Taller than a phone screen: only the fields scroll, the title and the buttons stay. */}
       <DialogContent
-        className="sm:max-w-lg"
+        className="max-h-[calc(100dvh-2rem)] grid-rows-[auto_minmax(0,1fr)_auto] sm:max-w-lg"
         initialFocus={
           firstServerField
             ? () => document.getElementById(`${formId}-${firstServerField}`)
@@ -142,7 +139,12 @@ export function PatientFormDialog({
           <DialogTitle>{copy.title}</DialogTitle>
           <DialogDescription>All fields are required.</DialogDescription>
         </DialogHeader>
-        <form id={formId} noValidate onSubmit={(event) => void form.handleSubmit(onSubmit)(event)}>
+        <form
+          id={formId}
+          noValidate
+          onSubmit={(event) => void form.handleSubmit(onSubmit)(event)}
+          className="-mx-4 min-h-0 overflow-y-auto px-4 py-1"
+        >
           <FieldGroup className="grid gap-4 md:grid-cols-2">
             {FIELDS.map((spec) => {
               const error = errors[spec.name];
@@ -158,7 +160,9 @@ export function PatientFormDialog({
                     id={inputId}
                     type={spec.type}
                     inputMode={spec.inputMode}
-                    autoComplete={spec.autoComplete}
+                    // The patient is someone else: personal autofill would offer the staff
+                    // member's own name, email, phone and birthday.
+                    autoComplete="off"
                     aria-required
                     aria-invalid={error ? true : undefined}
                     aria-describedby={describedBy}
