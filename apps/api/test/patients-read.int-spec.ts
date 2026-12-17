@@ -9,11 +9,12 @@ import {
   Patient,
   patientPath,
   Role,
+  SortField,
 } from '@pms/contracts';
 import request from 'supertest';
 import { createTestApp, resetDb } from './app.js';
 import { bearer, tokenFor } from './auth.js';
-import { FIXTURE, insertPatients } from './patients.js';
+import { FIXTURE, insertPatients, insertWithIds } from './patients.js';
 
 type ListBody = { data: Patient[]; total: number; page: number; limit: number };
 
@@ -54,14 +55,6 @@ describe('GET /patients and GET /patients/:id', () => {
       },
     ],
     [
-      'limit and page slice the result',
-      '?limit=2&page=2',
-      (b) => {
-        expect(b).toMatchObject({ page: 2, limit: 2, total: 9 });
-        expect(b.data).toHaveLength(2);
-      },
-    ],
-    [
       'a page past the end is empty with the real total',
       '?page=99',
       (b) => expect(b).toMatchObject({ data: [], total: 9 }),
@@ -72,14 +65,6 @@ describe('GET /patients and GET /patients/:id', () => {
       (b) => expect(b.data[0]?.dob).toBe('2000-02-29'),
     ],
     ['sortBy=firstName', '?sortBy=firstName', (b) => expect(b.data[0]?.firstName).toBe('Ada')],
-    [
-      'equal dobs never swap between pages (id tie-breaker)',
-      '?sortBy=dob&limit=100',
-      (b) => {
-        const twins = b.data.filter((p) => p.dob === '1999-01-01').map((p) => p.id);
-        expect(twins).toEqual([...twins].sort());
-      },
-    ],
     ['search is case-insensitive on names', '?search=SMITH', (b) => expect(b.total).toBe(2)],
     [
       'every term must match (AND)',
@@ -109,7 +94,6 @@ describe('GET /patients and GET /patients/:id', () => {
       '?search=e_c',
       (b) => expect(lastNames(b)).toEqual(['Snake_Case']),
     ],
-    ['a backslash matches literally', '?search=%5C', (b) => expect(b.total).toBe(0)],
     ['a blank search is no search', '?search=%20%20%20', (b) => expect(b.total).toBe(9)],
   ])('%s', async (_name, query, check) => {
     const res = await list(query).expect(HttpStatus.OK);
@@ -160,7 +144,62 @@ describe('GET /patients and GET /patients/:id', () => {
     expect(res.body).toMatchObject({ errorCode: ErrorCode.NotFound });
   });
 
+  it('limit and page slice the sorted result', async () => {
+    const all = (await list('?limit=100').expect(HttpStatus.OK)).body as ListBody;
+    const res = await list('?limit=2&page=2').expect(HttpStatus.OK);
+    expect(res.body).toMatchObject({ page: 2, limit: 2, total: 9 });
+    expect(lastNames(res.body as ListBody)).toEqual(lastNames(all).slice(2, 4));
+  });
+
   it('30 list calls in a row are never rate limited', async () => {
     for (let i = 0; i < 30; i++) await list('?limit=1').expect(HttpStatus.OK);
+  });
+});
+
+describe('GET /patients edge rows', () => {
+  let app: NestExpressApplication;
+  // Same names, dob and createdAt, inserted in reverse id order: only the tie-breaker orders them.
+  const FIRST = '00000000-0000-4000-8000-000000000001';
+  const SECOND = '00000000-0000-4000-8000-000000000002';
+  const twin = {
+    firstName: 'Sam',
+    lastName: 'Twin',
+    phoneNumber: '+14155550111',
+    dob: '1999-01-01',
+  };
+  const BACKSLASH = 'Back\\slash';
+
+  beforeAll(async () => {
+    app = await createTestApp();
+    await resetDb();
+    await insertWithIds([
+      { ...twin, id: SECOND, email: 'twin.2@example.com' },
+      { ...twin, id: FIRST, email: 'twin.1@example.com' },
+    ]);
+    await insertPatients([{ ...twin, lastName: BACKSLASH, email: 'back@example.com' }]);
+  });
+  afterAll(async () => {
+    await app.close();
+  });
+
+  const list = (params: Record<string, string>) =>
+    request(app.getHttpServer())
+      .get(`${ApiPath.Patients}?${new URLSearchParams(params).toString()}`)
+      .set(bearer(tokenFor(Role.User)))
+      .expect(HttpStatus.OK)
+      .then((res) => res.body as ListBody);
+
+  it.each(Object.values(SortField))('sortBy=%s: ties page in id order', async (sortBy) => {
+    const seen: string[] = [];
+    for (let page = 1; page <= 3; page++) {
+      const body = await list({ sortBy, limit: '1', page: String(page) });
+      seen.push(...body.data.map((p) => p.id));
+    }
+    expect(seen.filter((id) => id === FIRST || id === SECOND)).toEqual([FIRST, SECOND]);
+  });
+
+  it('a backslash in the search matches only a literal backslash', async () => {
+    const body = await list({ search: '\\' });
+    expect(body.data.map((p) => p.lastName)).toEqual([BACKSLASH]);
   });
 });

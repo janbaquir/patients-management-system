@@ -96,3 +96,34 @@ export async function insertPatients(patients: FixturePatient[]): Promise<string
     await client.end();
   }
 }
+
+/**
+ * Inserts rows with fixed ids in one statement, so they share createdAt (now() is per transaction).
+ * Used to prove the id tie-breaker: insert in reverse id order, expect id order back.
+ */
+export async function insertWithIds(patients: (FixturePatient & { id: string })[]): Promise<void> {
+  const COLUMNS = 7;
+  const placeholders = patients.map((_, i) => {
+    const p = (k: number) => `$${i * COLUMNS + k}`;
+    return `(${p(1)}::uuid, ${p(2)}, ${p(3)}, ${p(4)}, ${p(5)}, ${p(6)}::date, ${p(7)}::uuid, ${p(7)}::uuid, now())`;
+  });
+  const client = new pg.Client({ connectionString: inject('databaseUrl') });
+  await client.connect();
+  try {
+    await client.query(
+      `INSERT INTO patients (id, "firstName", "lastName", email, "phoneNumber", dob, "createdById", "updatedById", "updatedAt")
+       VALUES ${placeholders.join(', ')}`,
+      patients.flatMap((p) => [
+        p.id,
+        p.firstName,
+        p.lastName,
+        p.email,
+        p.phoneNumber,
+        p.dob,
+        TEST_USERS.admin.id,
+      ]),
+    );
+  } finally {
+    await client.end();
+  }
+}

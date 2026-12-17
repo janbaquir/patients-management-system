@@ -44,6 +44,8 @@ describe('AuthService.login', () => {
       ProblemException,
     );
     expect(compare).toHaveBeenCalledTimes(1);
+    // Against a real bcrypt hash at the configured cost (4 here), not an empty string.
+    expect(compare.mock.calls[0]?.[1]).toMatch(/^\$2[aby]\$04\$.{53}$/);
   });
 
   it('rejects a wrong password with the same generic 401', async () => {

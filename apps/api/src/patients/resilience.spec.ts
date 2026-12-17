@@ -78,16 +78,21 @@ describe('ResilientPatientsRepository', () => {
 
   it('a slow call times out and maps to 503 dependency_timeout', async () => {
     // The chaos spike honors the policy's abort signal, so the timeout really stops the wait.
-    const slow = new ChaosPatientsRepository(fakeRepo(ok), {
+    const inner = fakeRepo(ok);
+    const SPIKE_MS = 200; // longer than the 50 ms timeout, short enough to wait out below
+    const slow = new ChaosPatientsRepository(inner, {
       ...noLatency,
       spikeRate: 1,
-      spikeMs: 5_000,
+      spikeMs: SPIKE_MS,
       failureRate: 0,
     });
     const resilient = new ResilientPatientsRepository(slow, options);
     const started = Date.now();
     const error = await errorOf(resilient.list(actor, query));
-    expect(Date.now() - started).toBeLessThan(1_000);
+    expect(Date.now() - started).toBeLessThan(SPIKE_MS);
+    // Had the abort been ignored, the spike would end and the database would still be called.
+    await sleep(SPIKE_MS * 2);
+    expect(inner.list).not.toHaveBeenCalled();
     expect(mapError(error)).toMatchObject({
       status: HttpStatus.SERVICE_UNAVAILABLE,
       errorCode: ErrorCode.DependencyTimeout,

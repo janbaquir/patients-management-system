@@ -4,9 +4,11 @@ import type { NestExpressApplication } from '@nestjs/platform-express';
 import pg from 'pg';
 import request from 'supertest';
 import { inject } from 'vitest';
+import { RetryAfterSeconds } from '../src/common/error-mapping.js';
 import { createTestApp, resetDb } from './app.js';
 import { bearer, tokenFor } from './auth.js';
 import { FIXTURE, insertPatients } from './patients.js';
+import { TEST_USERS } from './users.js';
 
 describe('simulated faults (chaos forced on)', () => {
   let app: NestExpressApplication;
@@ -61,8 +63,15 @@ describe('simulated faults (chaos forced on)', () => {
 
   it('auth and health are not wrapped by the simulation', async () => {
     await request(app.getHttpServer()).get(ApiPath.HealthReady).expect(HttpStatus.OK);
+    const { email, password } = TEST_USERS.user;
+    await request(app.getHttpServer())
+      .post(ApiPath.Login)
+      .send({ email, password })
+      .expect(HttpStatus.OK);
   });
 });
+
+const STATEMENT_TIMEOUT_MS = 200;
 
 describe('a real database timeout (locked table, statement_timeout 200 ms)', () => {
   let app: NestExpressApplication;
@@ -70,7 +79,10 @@ describe('a real database timeout (locked table, statement_timeout 200 ms)', () 
   beforeAll(async () => {
     await resetDb();
     await insertPatients(FIXTURE.slice(0, 2));
-    app = await createTestApp({ env: { DB_STATEMENT_TIMEOUT_MS: '200' } });
+    // The policy timeout is far away (5 s), so a fast 503 can only come from Postgres (57014).
+    app = await createTestApp({
+      env: { DB_STATEMENT_TIMEOUT_MS: String(STATEMENT_TIMEOUT_MS), DB_TIMEOUT_MS: '5000' },
+    });
     locker = new pg.Client({ connectionString: inject('databaseUrl') });
     await locker.connect();
   });
@@ -83,11 +95,13 @@ describe('a real database timeout (locked table, statement_timeout 200 ms)', () 
     await locker.query('BEGIN');
     await locker.query('LOCK TABLE patients IN ACCESS EXCLUSIVE MODE');
     try {
+      const started = Date.now();
       const res = await request(app.getHttpServer())
         .get(ApiPath.Patients)
         .set(bearer(tokenFor(Role.User)))
         .expect(HttpStatus.SERVICE_UNAVAILABLE);
-      expect(res.headers[HttpHeader.RetryAfter]).toBe('1');
+      expect(Date.now() - started).toBeLessThan(STATEMENT_TIMEOUT_MS * 7);
+      expect(res.headers[HttpHeader.RetryAfter]).toBe(String(RetryAfterSeconds.DependencyTimeout));
       expect(res.body).toMatchObject({ errorCode: ErrorCode.DependencyTimeout });
     } finally {
       await locker.query('ROLLBACK');
