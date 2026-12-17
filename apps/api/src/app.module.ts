@@ -7,6 +7,7 @@ import { ProblemFilter } from './common/problem.filter.js';
 import { type Env, validateEnv } from './config/env.js';
 import { DatabaseModule } from './database/database.module.js';
 import { HealthModule } from './health/health.module.js';
+import { PatientsModule } from './patients/patients.module.js';
 
 @Module({})
 export class AppModule {
@@ -28,6 +29,7 @@ export class AppModule {
         DatabaseModule,
         HealthModule,
         AuthModule,
+        PatientsModule,
       ],
       providers: [{ provide: APP_FILTER, useClass: ProblemFilter }],
     };
