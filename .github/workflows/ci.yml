@@ -1,0 +1,38 @@
+# Checks every pull request and every push to main. deploy.yml also runs it (workflow_call) as the
+# gate before it builds images, so nothing ships without the checks a pull request gets.
+name: CI
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+  workflow_call:
+
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.event.pull_request.number || github.sha }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+permissions:
+  contents: read
+
+env:
+  HUSKY: '0'
+  # prisma generate and the API build need a URL; nothing connects to it.
+  DATABASE_URL: postgresql://build:build@localhost:5432/build
+
+jobs:
+  quality:
+    name: Format, lint, typecheck, unit tests and build
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+      - uses: pnpm/action-setup@v6 # reads packageManager from package.json
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: .nvmrc
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      # Builds contracts, generates the Prisma client, then format check, lint, typecheck and unit tests.
+      - run: pnpm check
+      - run: pnpm build
