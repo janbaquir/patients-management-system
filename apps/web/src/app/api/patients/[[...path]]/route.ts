@@ -44,6 +44,25 @@ const SESSION_ERROR: Record<SessionProblem, ErrorCode> = {
 };
 
 /** OWASP: SameSite is defence in depth only; check Fetch Metadata, else the configured Origin. */
+/** Reads at most MAX_BODY_BYTES, so a chunked body without Content-Length can't exhaust memory. */
+async function readBody(req: NextRequest): Promise<string | null> {
+  if (!req.body) return '';
+  const reader = req.body.getReader();
+  const chunks: Uint8Array[] = [];
+  let size = 0;
+  for (;;) {
+    const { done, value } = await reader.read();
+    if (done) break;
+    size += value.byteLength;
+    if (size > MAX_BODY_BYTES) {
+      await reader.cancel();
+      return null;
+    }
+    chunks.push(value);
+  }
+  return Buffer.concat(chunks).toString('utf8');
+}
+
 function isSameOrigin(req: NextRequest): boolean {
   const site = req.headers.get(HttpHeader.SecFetchSite);
   if (site) return site === SAME_ORIGIN;
@@ -88,6 +107,9 @@ async function forward(
     return fail(HttpStatus.PayloadTooLarge, ErrorCode.PayloadTooLarge);
   }
 
+  const body = write ? await readBody(req) : undefined;
+  if (body === null) return fail(HttpStatus.PayloadTooLarge, ErrorCode.PayloadTooLarge);
+
   const session = await getSession();
   if (!('session' in session)) {
     const res = fail(
@@ -118,7 +140,7 @@ async function forward(
     up = await fetch(upstream, {
       method: req.method,
       headers,
-      body: write ? await req.text() : undefined,
+      body,
       redirect: 'error',
       cache: 'no-store',
       signal: AbortSignal.timeout(env().UPSTREAM_TIMEOUT_MS),
