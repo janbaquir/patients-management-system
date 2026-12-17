@@ -1,4 +1,3 @@
-import { randomUUID } from 'node:crypto';
 import {
   ApiPath,
   AuthScheme,
@@ -7,13 +6,13 @@ import {
   MediaType,
   PatientId,
   patientPath,
-  REQUEST_ID_PATTERN,
 } from '@pms/contracts';
 import { type NextRequest, NextResponse } from 'next/server';
 import { getSession } from '@/lib/dal';
 import { env } from '@/lib/env';
 import { HttpStatus } from '@/lib/http-status';
 import { problem } from '@/lib/problem';
+import { requestIdFrom } from '@/lib/request-id';
 import { bffPatientPath } from '@/lib/routes';
 import { clearSessionCookie, SessionProblem } from '@/lib/session';
 
@@ -83,9 +82,7 @@ async function forward(
   req: NextRequest,
   { params }: { params: Promise<{ path?: string[] }> },
 ): Promise<NextResponse> {
-  // NGINX's id when there is one, so its access log, this response and the API's log share it.
-  const incomingId = req.headers.get(HttpHeader.RequestId);
-  const requestId = incomingId && REQUEST_ID_PATTERN.test(incomingId) ? incomingId : randomUUID();
+  const requestId = requestIdFrom(req.headers.get(HttpHeader.RequestId));
   const instance = req.nextUrl.pathname;
   const fail = (status: HttpStatus, code: ErrorCode, detail?: string, headers?: HeadersInit) =>
     problem(status, code, requestId, instance, detail, headers);
