@@ -13,11 +13,11 @@ export function SignOutButton() {
       <Button
         type="submit"
         variant="ghost"
-        className="h-11 md:h-9"
+        className="h-11 min-w-11 md:h-9"
         onClick={() => queryClient.clear()}
       >
         <LogOutIcon aria-hidden />
-        Sign out
+        <span className="sr-only sm:not-sr-only">Sign out</span>
       </Button>
     </form>
   );

@@ -52,6 +52,7 @@ export async function login(_prev: LoginState, form: FormData): Promise<LoginSta
       body: JSON.stringify(parsed.data),
       signal: AbortSignal.timeout(env().LOGIN_TIMEOUT_MS),
       cache: 'no-store',
+      redirect: 'error',
     });
     if (res.status === (HttpStatus.Unauthorized as number))
       return { email, message: LoginMessage.Invalid };

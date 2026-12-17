@@ -7,7 +7,7 @@ const ROLE_LABEL: Record<Role, string> = { [Role.Admin]: 'Admin', [Role.User]: '
 
 export function UserMenu({ session }: { session: Session }) {
   return (
-    <div className="flex items-center gap-2">
+    <div className="flex items-center gap-1 sm:gap-2">
       <span className="hidden text-sm text-muted-foreground sm:inline">{session.email}</span>
       <Badge variant={session.role === Role.Admin ? 'info' : 'secondary'}>
         {ROLE_LABEL[session.role]}

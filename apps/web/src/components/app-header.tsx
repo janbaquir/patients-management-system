@@ -12,7 +12,7 @@ export function AppHeader({ showFaults, children }: { showFaults: boolean; child
           Patients
         </Link>
         {showFaults && <FaultsBadge />}
-        <div className="ml-auto flex items-center gap-2">
+        <div className="ml-auto flex items-center gap-1 sm:gap-2">
           {children}
           <ThemeMenu />
         </div>

@@ -8,7 +8,7 @@ export function FaultsBadge() {
     <Tooltip>
       <TooltipTrigger render={<Badge variant="warning" tabIndex={0} />}>
         <ZapIcon aria-hidden />
-        Simulated faults
+        <span className="sr-only sm:not-sr-only">Simulated faults</span>
       </TooltipTrigger>
       <TooltipContent className="max-w-64">
         The API delays and fails some patient requests on purpose (about 1 in 10), so you can see

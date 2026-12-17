@@ -13,6 +13,7 @@ export async function GET() {
     const res = await fetch(new URL(ApiPath.HealthReady, env().API_URL), {
       headers: { [HttpHeader.RequestId]: requestId },
       cache: 'no-store',
+      redirect: 'error',
       signal: AbortSignal.timeout(env().UPSTREAM_TIMEOUT_MS),
     });
     if (res.ok) {

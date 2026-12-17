@@ -24,6 +24,9 @@ const PAGE_SIZE_OPTIONS = [10, 20, 50] as const;
 const UNKNOWN_PAGE_COUNT = -1;
 const EMPTY_ROWS: Patient[] = [];
 const SKELETON_COLUMNS = 6;
+/** Below md, every control in the table (tablecn's own included) is at least 44 px. */
+const TOUCH_TARGETS =
+  'max-md:[&_button]:min-h-11 max-md:[&_button]:min-w-11 max-md:[&_input]:h-11 max-md:[&_input]:text-base';
 
 export const patientsTableConfig = createDataTableConfig({
   columns: { [PatientColumn.Patient]: {}, [PatientColumn.Dob]: {} },
@@ -112,7 +115,7 @@ export function PatientsTable({ onEdit, onDelete, onAdd }: PatientsTableProps) {
   if (query.isError && !query.data) {
     const error = query.error;
     return (
-      <div className="flex flex-col gap-2.5">
+      <div className={`flex flex-col gap-2.5 ${TOUCH_TARGETS}`}>
         {toolbar}
         <Alert variant="destructive">
           <AlertTitle>Could not load patients</AlertTitle>
@@ -145,7 +148,7 @@ export function PatientsTable({ onEdit, onDelete, onAdd }: PatientsTableProps) {
       : 'No patients';
 
   return (
-    <div className="relative" aria-busy={refetching}>
+    <div className={`relative ${TOUCH_TARGETS}`} aria-busy={refetching}>
       {refetching && (
         <div className="absolute inset-x-0 -top-1 h-0.5 overflow-hidden rounded-full bg-muted">
           <div className="h-full w-1/3 animate-pulse bg-primary motion-reduce:animate-none" />

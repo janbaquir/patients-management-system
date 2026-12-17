@@ -102,6 +102,7 @@ export function PatientDetails({ id }: { id: string }) {
     return (
       <div role="status" aria-label="Loading patient" className="flex flex-col gap-4">
         {back}
+        <h1 className="sr-only">Loading patient</h1>
         <Skeleton className="h-8 w-64" />
         <Card>
           <CardContent className="grid gap-4 sm:grid-cols-2">
