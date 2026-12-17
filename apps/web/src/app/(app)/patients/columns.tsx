@@ -2,10 +2,12 @@
 
 import { type Patient, SortField } from '@pms/contracts';
 import type { ColumnDef } from '@tanstack/react-table';
-import { Eye, Pencil, Trash2 } from 'lucide-react';
+import { Ellipsis, Eye, Pencil, Trash2 } from 'lucide-react';
 import Link from 'next/link';
 import { getDataTableActionsColumn } from '@/components/data-table/data-table-actions-column';
 import { DataTableColumnHeader } from '@/components/data-table/data-table-column-header';
+import { Badge } from '@/components/ui/badge';
+import { Button } from '@/components/ui/button';
 import { DropdownMenuItem, DropdownMenuSeparator } from '@/components/ui/dropdown-menu';
 import type { DataTableFeatures } from '@/lib/data-table-features';
 import {
@@ -15,6 +17,7 @@ import {
   formatTimestamp,
   fullName,
 } from '@/lib/patient-format';
+import { isTempId, useIsSaving } from '@/lib/patient-mutations';
 import { patientRoute } from '@/lib/routes';
 
 export enum PatientColumn {
@@ -41,14 +44,7 @@ export function patientColumns({ onEdit, onDelete }: RowActions): Column[] {
       accessorFn: (p) => `${p.lastName}, ${p.firstName}`,
       meta: { label: 'Patient' },
       header: ({ column }) => <DataTableColumnHeader column={column} label="Patient" />,
-      cell: ({ row }) => (
-        <Link
-          href={patientRoute(row.original.id)}
-          className="inline-flex min-h-11 items-center font-medium underline-offset-4 hover:underline md:min-h-0"
-        >
-          {row.original.lastName}, {row.original.firstName}
-        </Link>
-      ),
+      cell: ({ row }) => <PatientCell patient={row.original} />,
       enableHiding: false,
     },
     {
@@ -89,31 +85,69 @@ export function patientColumns({ onEdit, onDelete }: RowActions): Column[] {
         </span>
       ),
     },
-    getDataTableActionsColumn<Patient>({
-      getAriaLabel: (row) => `Actions for ${fullName(row.original)}`,
-      actions: ({ row }) => (
-        <>
-          <DropdownMenuItem render={<Link href={patientRoute(row.original.id)} />}>
-            <Eye aria-hidden />
-            View details
-          </DropdownMenuItem>
-          {onEdit && (
-            <DropdownMenuItem onClick={() => onEdit(row.original)}>
-              <Pencil aria-hidden />
-              Edit
+    withTempRowsDisabled(
+      getDataTableActionsColumn<Patient>({
+        getAriaLabel: (row) => `Actions for ${fullName(row.original)}`,
+        actions: ({ row }) => (
+          <>
+            <DropdownMenuItem render={<Link href={patientRoute(row.original.id)} />}>
+              <Eye aria-hidden />
+              View details
             </DropdownMenuItem>
-          )}
-          {onDelete && (
-            <>
-              <DropdownMenuSeparator />
-              <DropdownMenuItem variant="destructive" onClick={() => onDelete(row.original)}>
-                <Trash2 aria-hidden />
-                Delete
+            {onEdit && (
+              <DropdownMenuItem onClick={() => onEdit(row.original)}>
+                <Pencil aria-hidden />
+                Edit
               </DropdownMenuItem>
-            </>
-          )}
-        </>
-      ),
-    }),
+            )}
+            {onDelete && (
+              <>
+                <DropdownMenuSeparator />
+                <DropdownMenuItem variant="destructive" onClick={() => onDelete(row.original)}>
+                  <Trash2 aria-hidden />
+                  Delete
+                </DropdownMenuItem>
+              </>
+            )}
+          </>
+        ),
+      }),
+    ),
   ];
+}
+
+function PatientCell({ patient }: { patient: Patient }) {
+  const saving = useIsSaving(patient.id);
+  const name = `${patient.lastName}, ${patient.firstName}`;
+  return (
+    <span className="inline-flex min-h-11 items-center gap-2 md:min-h-0">
+      {isTempId(patient.id) ? (
+        <span className="font-medium">{name}</span>
+      ) : (
+        <Link
+          href={patientRoute(patient.id)}
+          className="font-medium underline-offset-4 hover:underline"
+        >
+          {name}
+        </Link>
+      )}
+      {saving && <Badge variant="secondary">Saving…</Badge>}
+    </span>
+  );
+}
+
+/** A row that exists only in the cache (create in flight) has no id the API knows yet. */
+function withTempRowsDisabled(column: Column): Column {
+  const cell = column.cell;
+  return {
+    ...column,
+    cell: (context) =>
+      isTempId(context.row.original.id) ? (
+        <Button variant="ghost" size="icon-sm" disabled aria-label="Saving, actions unavailable">
+          <Ellipsis aria-hidden />
+        </Button>
+      ) : typeof cell === 'function' ? (
+        cell(context)
+      ) : null,
+  };
 }

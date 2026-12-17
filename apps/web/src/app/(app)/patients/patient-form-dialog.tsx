@@ -1,0 +1,144 @@
+'use client';
+
+import { zodResolver } from '@hookform/resolvers/zod';
+import type { FieldError as ApiFieldError, PatientInput } from '@pms/contracts';
+import { useEffect, useId } from 'react';
+import { type FieldPath, useForm } from 'react-hook-form';
+import { Button } from '@/components/ui/button';
+import {
+  Dialog,
+  DialogClose,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from '@/components/ui/dialog';
+import { Field, FieldError, FieldGroup, FieldLabel } from '@/components/ui/field';
+import { Input } from '@/components/ui/input';
+import { DOB_MIN, PatientFormSchema, type PatientFormValues } from '@/lib/patient-form';
+
+export enum FormMode {
+  Create = 'create',
+  Edit = 'edit',
+}
+
+const COPY = {
+  [FormMode.Create]: { title: 'Add patient', submit: 'Add patient' },
+  [FormMode.Edit]: { title: 'Edit patient', submit: 'Save changes' },
+} as const;
+
+interface FieldSpec {
+  name: FieldPath<PatientFormValues>;
+  label: string;
+  type: string;
+  autoComplete: string;
+  inputMode?: 'tel' | 'email';
+}
+
+const FIELDS: FieldSpec[] = [
+  { name: 'firstName', label: 'First name', type: 'text', autoComplete: 'given-name' },
+  { name: 'lastName', label: 'Last name', type: 'text', autoComplete: 'family-name' },
+  { name: 'email', label: 'Email', type: 'email', autoComplete: 'email', inputMode: 'email' },
+  { name: 'phoneNumber', label: 'Phone', type: 'tel', autoComplete: 'tel', inputMode: 'tel' },
+  { name: 'dob', label: 'Date of birth', type: 'date', autoComplete: 'bday' },
+];
+const FIELD_NAMES = new Set<string>(FIELDS.map((f) => f.name));
+
+/** Today as YYYY-MM-DD in the user's own time zone (the native date picker's max). */
+function localToday(): string {
+  const now = new Date();
+  return new Date(now.getTime() - now.getTimezoneOffset() * 60_000).toISOString().slice(0, 10);
+}
+
+export interface PatientFormDialogProps {
+  mode: FormMode;
+  defaultValues: PatientFormValues;
+  /** Field errors from a rejected save (400/409), shown when the dialog reopens. */
+  serverErrors?: ApiFieldError[];
+  onSubmit: (input: PatientInput) => void;
+  onClose: () => void;
+  /** Where focus goes when the dialog closes (the row's actions button or the Add button). */
+  returnFocus?: () => HTMLElement | null;
+}
+
+export function PatientFormDialog({
+  mode,
+  defaultValues,
+  serverErrors,
+  onSubmit,
+  onClose,
+  returnFocus,
+}: PatientFormDialogProps) {
+  const form = useForm<PatientFormValues, unknown, PatientInput>({
+    resolver: zodResolver(PatientFormSchema),
+    defaultValues,
+    mode: 'onTouched',
+  });
+  const formId = useId();
+
+  useEffect(() => {
+    for (const error of serverErrors ?? []) {
+      const name = FIELD_NAMES.has(error.field) ? (error.field as FieldSpec['name']) : 'root';
+      form.setError(name, { type: 'server', message: error.message }, { shouldFocus: true });
+    }
+  }, [serverErrors, form]);
+
+  const { errors, isSubmitting } = form.formState;
+  const copy = COPY[mode];
+
+  return (
+    <Dialog open onOpenChange={(open) => !open && onClose()}>
+      <DialogContent
+        className="sm:max-w-lg"
+        finalFocus={returnFocus ? () => returnFocus() : undefined}
+      >
+        <DialogHeader>
+          <DialogTitle>{copy.title}</DialogTitle>
+          <DialogDescription>All fields are required.</DialogDescription>
+        </DialogHeader>
+        <form id={formId} noValidate onSubmit={(event) => void form.handleSubmit(onSubmit)(event)}>
+          <FieldGroup className="grid gap-4 md:grid-cols-2">
+            {FIELDS.map((spec) => {
+              const error = errors[spec.name];
+              const inputId = `${formId}-${spec.name}`;
+              const errorId = `${inputId}-error`;
+              return (
+                <Field key={spec.name} data-invalid={error ? true : undefined}>
+                  <FieldLabel htmlFor={inputId}>{spec.label}</FieldLabel>
+                  <Input
+                    id={inputId}
+                    type={spec.type}
+                    inputMode={spec.inputMode}
+                    autoComplete={spec.autoComplete}
+                    aria-required
+                    aria-invalid={error ? true : undefined}
+                    aria-describedby={error ? errorId : undefined}
+                    min={spec.type === 'date' ? DOB_MIN : undefined}
+                    max={spec.type === 'date' ? localToday() : undefined}
+                    className="h-11 text-base md:h-9 md:text-sm"
+                    {...form.register(spec.name)}
+                  />
+                  {error && <FieldError id={errorId}>{error.message}</FieldError>}
+                </Field>
+              );
+            })}
+          </FieldGroup>
+          {errors.root && (
+            <p role="alert" className="mt-4 text-sm text-destructive">
+              {errors.root.message}
+            </p>
+          )}
+        </form>
+        <DialogFooter>
+          <DialogClose render={<Button variant="outline" className="h-11 md:h-9" />}>
+            Cancel
+          </DialogClose>
+          <Button type="submit" form={formId} disabled={isSubmitting} className="h-11 md:h-9">
+            {copy.submit}
+          </Button>
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
+  );
+}

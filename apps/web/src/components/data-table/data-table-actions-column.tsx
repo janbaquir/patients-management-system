@@ -38,6 +38,7 @@ export function getDataTableActionsColumn<TData extends RowData>({
           render={
             <Button
               aria-label={getAriaLabel(context.row)}
+              data-row-actions={context.row.id}
               variant="ghost"
               size="icon-sm"
               className="text-muted-foreground data-popup-open:bg-accent pointer-coarse:size-11"

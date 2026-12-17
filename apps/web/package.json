@@ -12,6 +12,7 @@
   "dependencies": {
     "@base-ui/react": "^1.9.0",
     "@base-ui/utils": "0.5.0",
+    "@hookform/resolvers": "7.0.20",
     "@pms/contracts": "workspace:*",
     "@tanstack/react-query": "5.108.7",
     "@tanstack/react-table": "^9.3.1",
@@ -27,6 +28,7 @@
     "react": "19.3.1",
     "react-day-picker": "^10.0.3",
     "react-dom": "19.3.1",
+    "react-hook-form": "7.93.0",
     "server-only": "^0.0.1",
     "shadcn": "^4.24.1",
     "sonner": "^2.0.8",
