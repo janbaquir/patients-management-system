@@ -1,0 +1,30 @@
+import type { NestExpressApplication } from '@nestjs/platform-express';
+import request from 'supertest';
+import { createTestApp } from './app.js';
+
+// Its own app, so the throttler's in-memory storage starts empty and attempt 6 is the first 429.
+describe('login rate limit', () => {
+  let app: NestExpressApplication;
+  beforeAll(async () => {
+    app = await createTestApp();
+  });
+  afterAll(async () => {
+    await app.close();
+  });
+
+  it('the 6th bad login within a minute → 429 rate_limited with Retry-After', async () => {
+    const attempt = () =>
+      request(app.getHttpServer())
+        .post('/auth/login')
+        .send({ email: 'x@test.local', password: 'nope' });
+    for (let i = 1; i <= 5; i++) await attempt().expect(401);
+    const res = await attempt().expect(429);
+    expect(res.body).toMatchObject({ errorCode: 'rate_limited', status: 429 });
+    expect(Number(res.headers['retry-after'])).toBeGreaterThan(0);
+  });
+
+  it('30 health checks are never limited', async () => {
+    for (let i = 0; i < 30; i++)
+      await request(app.getHttpServer()).get('/health/ready').expect(200);
+  });
+});

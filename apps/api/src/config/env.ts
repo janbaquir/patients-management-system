@@ -47,6 +47,14 @@ export const EnvSchema = z
 
 export type Env = z.infer<typeof EnvSchema>;
 
+const UNIT_SECONDS = { s: 1, m: 60, h: 3600, d: 86400 } as const;
+
+/** "30m" → 1800. JWT_TTL is validated by the schema above, so the format is known. */
+export function durationToSeconds(duration: string): number {
+  const unit = duration.slice(-1) as keyof typeof UNIT_SECONDS;
+  return Number(duration.slice(0, -1)) * UNIT_SECONDS[unit];
+}
+
 /** Used by ConfigModule.forRoot({ validate }). Throws one readable error listing every bad setting. */
 export function validateEnv(raw: Record<string, unknown>): Env {
   const result = EnvSchema.safeParse(raw);

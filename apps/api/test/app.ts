@@ -8,7 +8,7 @@ import { validateEnv } from '../src/config/env.js';
 import { configureApp } from '../src/configure-app.js';
 
 /** Test defaults: quiet logs, cheap hashing, no simulated faults. Each app can override any of it. */
-const TEST_ENV = {
+export const TEST_ENV = {
   NODE_ENV: 'test',
   JWT_SECRET: 'integration-tests-only-secret-0123456789abcdef',
   JWT_TTL: '30m',

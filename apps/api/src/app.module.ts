@@ -1,6 +1,7 @@
 import { type DynamicModule, Module } from '@nestjs/common';
 import { ConfigModule } from '@nestjs/config';
 import { APP_FILTER } from '@nestjs/core';
+import { AuthModule } from './auth/auth.module.js';
 import { loggingModule } from './common/logging.js';
 import { ProblemFilter } from './common/problem.filter.js';
 import { type Env, validateEnv } from './config/env.js';
@@ -26,6 +27,7 @@ export class AppModule {
         loggingModule(),
         DatabaseModule,
         HealthModule,
+        AuthModule,
       ],
       providers: [{ provide: APP_FILTER, useClass: ProblemFilter }],
     };

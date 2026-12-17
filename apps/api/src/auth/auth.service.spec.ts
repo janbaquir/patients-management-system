@@ -1,0 +1,79 @@
+import { ConfigService } from '@nestjs/config';
+import { JwtService } from '@nestjs/jwt';
+import bcrypt from 'bcrypt';
+import { ProblemException } from '../common/problem.js';
+import type { Env } from '../config/env.js';
+import type { PrismaService } from '../database/prisma.service.js';
+import { AuthService } from './auth.service.js';
+
+const SECRET = 'unit-test-secret-0123456789abcdef0123';
+const jwt = new JwtService({
+  secret: SECRET,
+  signOptions: { algorithm: 'HS256', issuer: 'pms-api', audience: 'pms-web', expiresIn: 1800 },
+});
+const config = new ConfigService<Env, true>({ BCRYPT_COST: 4 });
+
+async function makeService(
+  user: { id: string; email: string; role: 'admin' | 'user'; password: string } | null,
+) {
+  const passwordHash = user ? await bcrypt.hash(user.password, 4) : '';
+  const prisma = {
+    user: { findUnique: vi.fn().mockResolvedValue(user ? { ...user, passwordHash } : null) },
+  } as unknown as PrismaService;
+  const service = new AuthService(prisma, jwt, config);
+  await service.onModuleInit();
+  return service;
+}
+
+const ada = {
+  id: '11111111-1111-4111-8111-111111111111',
+  email: 'ada@example.com',
+  role: 'admin' as const,
+  password: 'right-password',
+};
+
+describe('AuthService.login', () => {
+  afterEach(() => vi.restoreAllMocks());
+
+  it('still runs a bcrypt compare for an unknown email (same timing as a wrong password)', async () => {
+    const service = await makeService(null);
+    const compare = vi.spyOn(bcrypt, 'compare');
+    await expect(service.login({ email: 'nobody@example.com', password: 'x' })).rejects.toThrow(
+      ProblemException,
+    );
+    expect(compare).toHaveBeenCalledTimes(1);
+  });
+
+  it('rejects a wrong password with the same generic 401', async () => {
+    const service = await makeService(ada);
+    const error = await service
+      .login({ email: ada.email, password: 'wrong' })
+      .catch((e: unknown) => e);
+    expect(error).toBeInstanceOf(ProblemException);
+    expect(error).toMatchObject({
+      errorCode: 'invalid_credentials',
+      detail: 'Invalid email or password.',
+    });
+    expect((error as ProblemException).getStatus()).toBe(401);
+  });
+
+  it('signs a token with the right claims, issuer, audience and expiry', async () => {
+    const service = await makeService(ada);
+    const result = await service.login({ email: ada.email, password: ada.password });
+    expect(result.user).toEqual({ email: ada.email, role: 'admin' });
+    const claims = await jwt.verifyAsync<Record<string, unknown>>(result.token, {
+      issuer: 'pms-api',
+      audience: 'pms-web',
+      algorithms: ['HS256'],
+    });
+    expect(claims).toMatchObject({
+      sub: ada.id,
+      email: ada.email,
+      role: 'admin',
+      iss: 'pms-api',
+      aud: 'pms-web',
+    });
+    expect(Number(claims['exp']) - Number(claims['iat'])).toBe(1800);
+    expect(claims).not.toHaveProperty('passwordHash');
+  });
+});
