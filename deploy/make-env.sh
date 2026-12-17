@@ -6,6 +6,8 @@ set -eu
 cd "$(dirname "$0")/.."
 public_ip="${1:?usage: deploy/make-env.sh <public IPv4>}"
 out=.env.prod
+# GHCR images are ghcr.io/<owner>/pms-api and pms-web; the owner comes from this checkout's remote.
+owner=$(git remote get-url origin | sed -E 's#^.*github\.com[:/]([^/]+)/.*$#\1#' | tr '[:upper:]' '[:lower:]')
 if [ -e "$out" ]; then
   echo "$out already exists; not overwriting it" >&2
   exit 1
@@ -37,8 +39,8 @@ PUBLIC_IP=$public_ip
 ACME_DIRECTORY=https://acme-staging-v02.api.letsencrypt.org/directory
 ACME_STATE_DIR=/var/lib/nginx-acme/staging
 
-# Set by deploy/deploy.sh once CI publishes images; empty means build locally (--build).
-# API_IMAGE=
-# WEB_IMAGE=
+# Images: deploy/deploy.sh adds API_IMAGE and WEB_IMAGE (digests) on the first CI deploy. Until
+# then the stack runs the local build (deploy/dcp.sh up -d --build --wait).
+IMAGE_NAMESPACE=ghcr.io/$owner/pms
 ENV
 echo "Wrote $out (mode 0600)."
