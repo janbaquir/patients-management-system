@@ -1,5 +1,10 @@
 import { Inject, Injectable } from '@nestjs/common';
-import type { ListPatientsQuery, ListPatientsResponse, Patient } from '@pms/contracts';
+import type {
+  ListPatientsQuery,
+  ListPatientsResponse,
+  Patient,
+  PatientInput,
+} from '@pms/contracts';
 import { assertCan } from '../auth/assert-can.js';
 import type { Actor } from '../auth/decorators.js';
 import { ProblemException } from '../common/problem.js';
@@ -23,5 +28,23 @@ export class PatientsService {
     const row = await this.repo.findById(actor, id);
     if (!row) throw notFound();
     return toPatient(row);
+  }
+
+  async create(actor: Actor, input: PatientInput): Promise<Patient> {
+    assertCan(actor, 'patients:create');
+    return toPatient(await this.repo.create(actor, input));
+  }
+
+  async update(actor: Actor, id: string, input: PatientInput): Promise<Patient> {
+    assertCan(actor, 'patients:update');
+    const row = await this.repo.update(actor, id, input);
+    if (!row) throw notFound();
+    return toPatient(row);
+  }
+
+  async delete(actor: Actor, id: string): Promise<{ ok: true }> {
+    assertCan(actor, 'patients:delete');
+    if (!(await this.repo.delete(actor, id))) throw notFound();
+    return { ok: true };
   }
 }

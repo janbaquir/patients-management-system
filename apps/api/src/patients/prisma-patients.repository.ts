@@ -1,5 +1,5 @@
 import { Injectable } from '@nestjs/common';
-import type { ListPatientsQuery, SortField } from '@pms/contracts';
+import type { ListPatientsQuery, PatientInput, SortField } from '@pms/contracts';
 import type { Actor } from '../auth/decorators.js';
 import { PrismaService } from '../database/prisma.service.js';
 import { Prisma } from '../generated/prisma/client.js';
@@ -49,6 +49,8 @@ export function orderFor(
   }
 }
 
+const toDate = (isoDate: string) => new Date(`${isoDate}T00:00:00.000Z`);
+
 @Injectable()
 export class PrismaPatientsRepository implements PatientsRepository {
   constructor(private readonly prisma: PrismaService) {}
@@ -73,5 +75,25 @@ export class PrismaPatientsRepository implements PatientsRepository {
 
   findById(actor: Actor, id: string): Promise<PatientRow | null> {
     return this.prisma.patient.findFirst({ where: { id, ...scopeFor(actor) } });
+  }
+
+  create(actor: Actor, input: PatientInput): Promise<PatientRow> {
+    return this.prisma.patient.create({
+      data: { ...input, dob: toDate(input.dob), createdById: actor.id, updatedById: actor.id },
+    });
+  }
+
+  /** One conditional statement: no gap between the scope check and the write. */
+  async update(actor: Actor, id: string, input: PatientInput): Promise<PatientRow | null> {
+    const rows = await this.prisma.patient.updateManyAndReturn({
+      where: { id, ...scopeFor(actor) },
+      data: { ...input, dob: toDate(input.dob), updatedById: actor.id, version: { increment: 1 } },
+    });
+    return rows[0] ?? null;
+  }
+
+  async delete(actor: Actor, id: string): Promise<boolean> {
+    const { count } = await this.prisma.patient.deleteMany({ where: { id, ...scopeFor(actor) } });
+    return count > 0;
   }
 }

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { can, PERMISSIONS } from './permissions.js';
+import { can, PERMISSIONS, type Role } from './permissions.js';
 
 describe('can', () => {
   it.each(PERMISSIONS.admin)('lets admin %s', (permission) => {
@@ -11,5 +11,9 @@ describe('can', () => {
     expect(can('user', 'patients:create')).toBe(false);
     expect(can('user', 'patients:update')).toBe(false);
     expect(can('user', 'patients:delete')).toBe(false);
+  });
+
+  it('denies an unknown role instead of throwing', () => {
+    expect(can('guest' as Role, 'patients:read')).toBe(false);
   });
 });

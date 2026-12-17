@@ -10,5 +10,7 @@ export type Permission = (typeof PERMISSIONS)['admin'][number];
 
 /** The single source of truth for "may this role do that?", used by the API guards and the UI. */
 export function can(role: Role, permission: Permission): boolean {
-  return (PERMISSIONS[role] as readonly Permission[]).includes(permission);
+  // An unknown role (a stale token, a bad row) gets nothing: default deny, never a crash.
+  const granted = (PERMISSIONS as Record<string, readonly Permission[] | undefined>)[role];
+  return granted?.includes(permission) ?? false;
 }
