@@ -2,6 +2,7 @@
 # deploy/backup.sh: nightly from cron and before every deploy. pg_dump runs inside the db container
 # (it matches server 18). Keeps the newest 7 dumps, outside the checkout.
 set -eu
+umask 077 # dumps hold patient records: owner-only, like .env.prod
 dir="${BACKUP_DIR:-$HOME/deploy/backups}"
 keep="${BACKUP_KEEP:-7}"
 mkdir -p "$dir"
