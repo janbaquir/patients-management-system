@@ -1,12 +1,12 @@
 'use server';
 
-import { randomUUID } from 'node:crypto';
 import { ApiPath, HttpHeader, LoginInput, LoginResponse, MediaType } from '@pms/contracts';
 import { headers } from 'next/headers';
 import { redirect } from 'next/navigation';
 import { z } from 'zod';
 import { env } from '@/lib/env';
 import { HttpStatus } from '@/lib/http-status';
+import { requestIdFrom } from '@/lib/request-id';
 import { AppRoute } from '@/lib/routes';
 import { safeNext } from '@/lib/safe-next';
 import { clearSessionCookie, decodeSession, setSessionCookie } from '@/lib/session';
@@ -46,7 +46,7 @@ export async function login(_prev: LoginState, form: FormData): Promise<LoginSta
       method: 'POST',
       headers: {
         [HttpHeader.ContentType]: MediaType.Json,
-        [HttpHeader.RequestId]: randomUUID(),
+        [HttpHeader.RequestId]: requestIdFrom((await headers()).get(HttpHeader.RequestId)),
         ...(ip ? { [HttpHeader.ForwardedFor]: ip } : {}),
       },
       body: JSON.stringify(parsed.data),

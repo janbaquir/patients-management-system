@@ -1,14 +1,14 @@
-import { randomUUID } from 'node:crypto';
 import { ApiPath, CacheDirective, ErrorCode, HealthStatus, HttpHeader } from '@pms/contracts';
 import { NextResponse } from 'next/server';
 import { env } from '@/lib/env';
 import { HttpStatus } from '@/lib/http-status';
 import { problem } from '@/lib/problem';
+import { requestIdFrom } from '@/lib/request-id';
 import { BffPath } from '@/lib/routes';
 
 /** Deep readiness: web → API → database. 200 only when the API says the database answers. */
-export async function GET() {
-  const requestId = randomUUID();
+export async function GET(req: Request) {
+  const requestId = requestIdFrom(req.headers.get(HttpHeader.RequestId));
   try {
     const res = await fetch(new URL(ApiPath.HealthReady, env().API_URL), {
       headers: { [HttpHeader.RequestId]: requestId },
