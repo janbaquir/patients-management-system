@@ -7,6 +7,12 @@ export enum ApiPath {
 }
 
 /** Header names the API and the BFF read or write (lowercase: HTTP header names are case-insensitive). */
+/**
+ * A request id worth reusing from an incoming x-request-id (NGINX's hex id, a UUID): opaque
+ * tokens only, nothing that could inject into logs.
+ */
+export const REQUEST_ID_PATTERN = /^[A-Za-z0-9-]{8,64}$/;
+
 export enum HttpHeader {
   Accept = 'accept',
   Authorization = 'authorization',

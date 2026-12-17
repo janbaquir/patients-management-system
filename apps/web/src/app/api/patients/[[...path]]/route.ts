@@ -7,6 +7,7 @@ import {
   MediaType,
   PatientId,
   patientPath,
+  REQUEST_ID_PATTERN,
 } from '@pms/contracts';
 import { type NextRequest, NextResponse } from 'next/server';
 import { getSession } from '@/lib/dal';
@@ -82,7 +83,9 @@ async function forward(
   req: NextRequest,
   { params }: { params: Promise<{ path?: string[] }> },
 ): Promise<NextResponse> {
-  const requestId = randomUUID();
+  // NGINX's id when there is one, so its access log, this response and the API's log share it.
+  const incomingId = req.headers.get(HttpHeader.RequestId);
+  const requestId = incomingId && REQUEST_ID_PATTERN.test(incomingId) ? incomingId : randomUUID();
   const instance = req.nextUrl.pathname;
   const fail = (status: HttpStatus, code: ErrorCode, detail?: string, headers?: HeadersInit) =>
     problem(status, code, requestId, instance, detail, headers);

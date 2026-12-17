@@ -4,11 +4,8 @@ import { HttpStatus } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import type { Request, Response } from 'express';
 import { LoggerModule, type Params } from 'nestjs-pino';
-import { ApiPath, HttpHeader, PatientInput } from '@pms/contracts';
+import { ApiPath, HttpHeader, PatientInput, REQUEST_ID_PATTERN } from '@pms/contracts';
 import { type Env, LogLevel, NodeEnv } from '../config/env.js';
-
-/** Accepted incoming request ids: UUIDs and similar opaque tokens, nothing that could inject into logs. */
-const REQUEST_ID = /^[A-Za-z0-9-]{8,64}$/;
 
 /** The res.locals key the problem filter sets so the request log line carries the errorCode. */
 export const ERROR_CODE_LOCAL = 'errorCode';
@@ -28,7 +25,8 @@ const REDACTED_HEADERS = [HttpHeader.Authorization, HttpHeader.Cookie] as const;
 /** Reuses a well-formed incoming x-request-id (from NGINX or the BFF) or makes one, and echoes it. */
 export function requestId(req: IncomingMessage, res: ServerResponse): string {
   const incoming = req.headers[HttpHeader.RequestId];
-  const id = typeof incoming === 'string' && REQUEST_ID.test(incoming) ? incoming : randomUUID();
+  const id =
+    typeof incoming === 'string' && REQUEST_ID_PATTERN.test(incoming) ? incoming : randomUUID();
   res.setHeader(HttpHeader.RequestId, id);
   return id;
 }
