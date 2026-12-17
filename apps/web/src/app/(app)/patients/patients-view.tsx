@@ -18,8 +18,10 @@ import { Button } from '@/components/ui/button';
 import { ApiError } from '@/lib/api-client';
 import { HttpStatus } from '@/lib/http-status';
 import { EMPTY_FORM, type PatientFormValues, formValuesFrom } from '@/lib/patient-form';
-import { useCreatePatient, useUpdatePatient } from '@/lib/patient-mutations';
+import { fullName } from '@/lib/patient-format';
+import { useCreatePatient, useDeletePatient, useUpdatePatient } from '@/lib/patient-mutations';
 import { patientRoute } from '@/lib/routes';
+import { DeletePatientDialog } from './delete-patient-dialog';
 import { FormMode } from './patient-form-dialog';
 import { PatientsTable } from './patients-table';
 
@@ -81,10 +83,12 @@ const rowTrigger = (id: string) =>
 export function PatientsView({ role }: { role: Role }) {
   const router = useRouter();
   const [draft, setDraft] = useState<Draft | null>(null);
+  const [toDelete, setToDelete] = useState<Patient | null>(null);
   const draftKey = useRef(0);
   const addButton = useRef<HTMLButtonElement>(null);
   const create = useCreatePatient();
   const update = useUpdatePatient();
+  const remove = useDeletePatient();
   const canCreate = can(role, Permission.PatientsCreate);
 
   const openDraft = useCallback((next: Omit<Draft, 'key'>) => {
@@ -136,6 +140,27 @@ export function PatientsView({ role }: { role: Role }) {
     );
   }
 
+  function confirmDelete(patient: Patient) {
+    setToDelete(null);
+    remove.mutate(patient.id, {
+      onSuccess: () => toast.success(`${fullName(patient)} deleted`),
+      onError: (error) => {
+        failureToast("Couldn't delete. The patient was restored.", error, () =>
+          confirmDelete(patient),
+        );
+        // The restored row renders on the next frame; put focus back on its menu button.
+        requestAnimationFrame(() => rowTrigger(patient.id)?.focus());
+      },
+    });
+  }
+
+  /** After a delete the row is gone: focus the next row's actions, else the previous, else Add. */
+  function focusAfterDelete(id: string): HTMLElement | null {
+    const triggers = [...document.querySelectorAll<HTMLElement>('[data-row-actions]')];
+    const index = triggers.findIndex((el) => el.dataset['rowActions'] === id);
+    return triggers[index + 1] ?? triggers[index - 1] ?? addButton.current;
+  }
+
   return (
     <>
       <div className="flex flex-wrap items-center justify-between gap-2">
@@ -147,7 +172,12 @@ export function PatientsView({ role }: { role: Role }) {
           </Button>
         )}
       </div>
-      <PatientsTable role={role} onEdit={openEdit} onAdd={canCreate ? openCreate : undefined} />
+      <PatientsTable
+        role={role}
+        onEdit={openEdit}
+        onDelete={setToDelete}
+        onAdd={canCreate ? openCreate : undefined}
+      />
       {draft && (
         <PatientFormDialog
           key={draft.key}
@@ -161,6 +191,14 @@ export function PatientsView({ role }: { role: Role }) {
             if (draft.mode === FormMode.Edit && draft.patient) submitEdit(draft.patient, input);
             else submitCreate(input);
           }}
+        />
+      )}
+      {toDelete && (
+        <DeletePatientDialog
+          patient={toDelete}
+          returnFocus={() => focusAfterDelete(toDelete.id)}
+          onClose={() => setToDelete(null)}
+          onConfirm={() => confirmDelete(toDelete)}
         />
       )}
     </>
