@@ -1,0 +1,53 @@
+generator client {
+  provider = "prisma-client"
+  output   = "../src/generated/prisma"
+}
+
+// The connection URL lives in prisma.config.ts (Prisma 7).
+datasource db {
+  provider = "postgresql"
+}
+
+enum Role {
+  admin
+  user
+}
+
+model User {
+  id              String    @id @default(uuid()) @db.Uuid
+  email           String    @unique @db.VarChar(254)
+  passwordHash    String
+  role            Role      @default(user)
+  createdAt       DateTime  @default(now()) @db.Timestamptz(3)
+  patientsCreated Patient[] @relation("PatientCreatedBy")
+  patientsUpdated Patient[] @relation("PatientUpdatedBy")
+
+  @@map("users")
+}
+
+model Patient {
+  id          String   @id @default(uuid()) @db.Uuid
+  firstName   String   @db.VarChar(100)
+  lastName    String   @db.VarChar(100)
+  email       String   @unique @db.VarChar(254) // stored lowercase (CHECK in the migration)
+  phoneNumber String   @db.VarChar(20) // E.164; not unique, families share phones
+  dob         DateTime @db.Date // exchanged as "YYYY-MM-DD"
+  version     Int      @default(1)
+  createdAt   DateTime @default(now()) @db.Timestamptz(3)
+  updatedAt   DateTime @updatedAt @db.Timestamptz(3)
+  createdById String   @db.Uuid
+  updatedById String   @db.Uuid
+  createdBy   User     @relation("PatientCreatedBy", fields: [createdById], references: [id], onDelete: Restrict)
+  updatedBy   User     @relation("PatientUpdatedBy", fields: [updatedById], references: [id], onDelete: Restrict)
+
+  // One index per sort order, each ending in id (the tie-breaker), plus trigram indexes for search.
+  @@index([lastName, firstName, id])
+  @@index([firstName, lastName, id])
+  @@index([dob, id])
+  @@index([createdAt, id])
+  @@index([firstName(ops: raw("gin_trgm_ops"))], type: Gin)
+  @@index([lastName(ops: raw("gin_trgm_ops"))], type: Gin)
+  @@index([email(ops: raw("gin_trgm_ops"))], type: Gin)
+  @@index([phoneNumber(ops: raw("gin_trgm_ops"))], type: Gin)
+  @@map("patients")
+}

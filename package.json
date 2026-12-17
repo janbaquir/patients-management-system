@@ -6,7 +6,7 @@
     "node": ">=24.15"
   },
   "scripts": {
-    "dev": "pnpm -F @pms/contracts build && pnpm -r --parallel --filter \"./apps/*\" dev",
+    "dev": "pnpm -F @pms/contracts build && pnpm -F @pms/api db:generate && pnpm -r --parallel --filter \"./apps/*\" dev",
     "build": "pnpm -r build",
     "format": "prettier --write . --ignore-path .gitignore --ignore-path .prettierignore --ignore-path .prettierignore.local",
     "format:check": "prettier --check . --ignore-path .gitignore --ignore-path .prettierignore --ignore-path .prettierignore.local",
@@ -14,7 +14,7 @@
     "typecheck": "pnpm -r typecheck",
     "test": "pnpm -r test",
     "test:int": "pnpm -F @pms/api test:int",
-    "check": "pnpm -F @pms/contracts build && pnpm format:check && pnpm lint && pnpm typecheck && pnpm test",
+    "check": "pnpm -F @pms/contracts build && pnpm -F @pms/api db:generate && pnpm format:check && pnpm lint && pnpm typecheck && pnpm test",
     "db:up": "docker compose up -d --wait db",
     "prepare": "husky"
   },
