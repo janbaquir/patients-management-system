@@ -36,3 +36,37 @@ jobs:
       # Builds contracts, generates the Prisma client, then format check, lint, typecheck and unit tests.
       - run: pnpm check
       - run: pnpm build
+
+  api-integration:
+    name: API integration tests and migration drift
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    services:
+      postgres: # for the migration drift check; the tests start their own PostgreSQL (Testcontainers)
+        image: postgres:18-alpine
+        env:
+          POSTGRES_USER: pms
+          POSTGRES_PASSWORD: pms_ci_only
+          POSTGRES_DB: pms
+        ports: ['5432:5432']
+        options: >-
+          --health-cmd "pg_isready -U pms -d pms"
+          --health-interval 2s --health-timeout 3s --health-retries 30
+    env:
+      DATABASE_URL: postgresql://pms:pms_ci_only@localhost:5432/pms
+    steps:
+      - uses: actions/checkout@v7
+      - uses: pnpm/action-setup@v6
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: .nvmrc
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm -F @pms/contracts build && pnpm -F @pms/api db:generate
+      - name: Apply the migrations
+        run: pnpm -F @pms/api db:deploy
+      - name: Fail if schema.prisma and the migrations disagree
+        working-directory: apps/api
+        run: pnpm exec prisma migrate diff --from-config-datasource --to-schema prisma/schema.prisma --exit-code
+      - name: Integration tests (RBAC matrix, problem+json, faults) against PostgreSQL 18
+        run: pnpm test:int
