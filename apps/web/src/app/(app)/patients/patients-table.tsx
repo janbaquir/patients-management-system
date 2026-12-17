@@ -27,6 +27,9 @@ const EMPTY_ROWS: Patient[] = [];
 const SKELETON_COLUMNS = 6;
 const SEARCH_INPUT_SELECTOR = '[data-slot=data-table-toolbar] input';
 const focusSearch = () => document.querySelector<HTMLInputElement>(SEARCH_INPUT_SELECTOR)?.focus();
+const refocusSearchIfLost = () => {
+  if (!document.activeElement || document.activeElement === document.body) focusSearch();
+};
 /** Below md, every control in the table (tablecn's own included) is at least 44 px. */
 const TOUCH_TARGETS =
   'max-md:[&_button]:min-h-11 max-md:[&_button]:min-w-11 max-md:[&_input]:h-11 max-md:[&_input]:text-base';
@@ -125,16 +128,6 @@ export function PatientsTable({ onEdit, onDelete, onAdd }: PatientsTableProps) {
 
   const toolbar = <DataTableToolbar table={table} globalFilterPlaceholder="Search patients" />;
 
-  if (query.isPending) {
-    return (
-      <DataTableSkeleton
-        columnCount={SKELETON_COLUMNS}
-        rowCount={params.limit}
-        withViewOptions={false}
-      />
-    );
-  }
-
   const refetching = query.isPlaceholderData && query.isFetching;
   const first = total ? (params.page - 1) * params.limit + 1 : 0;
   const last = total ? Math.min(params.page * params.limit, total) : 0;
@@ -154,8 +147,22 @@ export function PatientsTable({ onEdit, onDelete, onAdd }: PatientsTableProps) {
         </div>
       )}
       {toolbar}
-      {query.isError && !query.data ? (
-        <ListError error={query.error} onRetry={() => void query.refetch().then(focusSearch)} />
+      {query.isPending ? (
+        <DataTableSkeleton
+          columnCount={SKELETON_COLUMNS}
+          rowCount={params.limit}
+          withViewOptions={false}
+        />
+      ) : query.isError && !query.data ? (
+        <ListError
+          error={query.error}
+          onRetry={() =>
+            void query.refetch().then((result) => {
+              // Back to the search box only if the retry worked and focus fell to the page.
+              if (result.isSuccess) requestAnimationFrame(refocusSearchIfLost);
+            })
+          }
+        />
       ) : (
         <DataTable
           table={table}
@@ -163,13 +170,12 @@ export function PatientsTable({ onEdit, onDelete, onAdd }: PatientsTableProps) {
           statusText={rangeText}
           className={refetching ? 'opacity-60 transition-opacity' : undefined}
           emptyState={
-            total ? (
-              // Rows are empty but patients exist: a page past the end, or it is still loading.
-              query.isFetching ? (
-                <p className="py-6">Loading patients…</p>
-              ) : (
-                <PageOutOfRange onFirstPage={() => table.setPageIndex(0)} />
-              )
+            // Placeholder rows belong to the previous params, so their "no results" isn't ours.
+            query.isPlaceholderData || (total && query.isFetching) ? (
+              <p className="py-6">Loading patients…</p>
+            ) : total ? (
+              // Rows are empty but patients exist: a page past the end.
+              <PageOutOfRange onFirstPage={() => table.setPageIndex(0)} />
             ) : (
               <EmptyState
                 search={params.search}
