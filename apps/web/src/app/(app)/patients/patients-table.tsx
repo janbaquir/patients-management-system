@@ -53,12 +53,15 @@ const toApiSearch = (search: string) =>
     .join(' ')
     .slice(0, LIST_LIMITS.searchMaxLength) || undefined;
 
-/** "Showing 11–20 of 134 patients"; a page with one row says "Showing 1 of 1 patient". */
+/**
+ * "Showing 11–20 of 134 patients". Only a list of exactly one says "Showing 1 of 1 patient": a
+ * one-row last page keeps its range ("121–121 of 121"), so it can't read as the whole list.
+ */
 function describeRange({ page, limit }: ListParams, total: number): string {
   const first = (page - 1) * limit + 1;
   const last = Math.min(page * limit, total);
-  const range =
-    first === last ? formatNumber(first) : `${formatNumber(first)}–${formatNumber(last)}`;
+  if (first > total) return formatCount(total, 'patient'); // a page past the end, until it's corrected
+  const range = total === 1 ? formatNumber(first) : `${formatNumber(first)}–${formatNumber(last)}`;
   return `Showing ${range} of ${formatCount(total, 'patient')}`;
 }
 

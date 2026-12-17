@@ -29,6 +29,7 @@ const PatientFormDialog = dynamic(
 );
 
 const EMAIL_TAKEN_MESSAGE = 'This email is already in use';
+const CLOSE_FORM_FIRST = 'Close the open form first, then press Fix';
 /**
  * A failure toast with Retry or Fix holds the only copy of what the user typed, so it stays until
  * the user acts on it or closes it (the Toaster has a close button).
@@ -210,9 +211,11 @@ export function PatientEditorProvider({
           label: 'Fix',
           onClick: (event) => {
             // Opening it now would replace the dialog that is still open (and its input): the
-            // toast stays until that dialog is closed.
-            if (dialogOpen()) event.preventDefault();
-            else openDraft(next);
+            // toast stays until that dialog is closed, and says so.
+            if (dialogOpen()) {
+              event.preventDefault();
+              toast.info(CLOSE_FORM_FIRST);
+            } else openDraft(next);
           },
         },
       });

@@ -146,7 +146,7 @@ export function PatientFormDialog({
         }
         finalFocus={returnFocus ? () => returnFocus() : undefined}
       >
-        <DialogHeader>
+        <DialogHeader className="max-md:pr-10">
           <DialogTitle>{copy.title}</DialogTitle>
           <DialogDescription>{describe(serverErrors)}</DialogDescription>
         </DialogHeader>
