@@ -8,10 +8,16 @@ export enum ApiPath {
 
 /** Header names the API and the BFF read or write (lowercase: HTTP header names are case-insensitive). */
 export enum HttpHeader {
+  Accept = 'accept',
   Authorization = 'authorization',
   CacheControl = 'cache-control',
+  ContentLength = 'content-length',
   ContentType = 'content-type',
   Cookie = 'cookie',
+  ETag = 'etag',
+  IfMatch = 'if-match',
+  Origin = 'origin',
+  SecFetchSite = 'sec-fetch-site',
   ForwardedFor = 'x-forwarded-for',
   Location = 'location',
   RequestId = 'x-request-id',

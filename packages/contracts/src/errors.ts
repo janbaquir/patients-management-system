@@ -16,6 +16,12 @@ export enum ErrorCode {
   DependencyTimeout = 'dependency_timeout',
   DependencyUnavailable = 'dependency_unavailable',
   InternalError = 'internal_error',
+  // Raised by the web BFF, not the API:
+  UpstreamUnavailable = 'upstream_unavailable',
+  UpstreamTimeout = 'upstream_timeout',
+  CrossSiteRequest = 'cross_site_request',
+  UnsupportedMediaType = 'unsupported_media_type',
+  PayloadTooLarge = 'payload_too_large',
 }
 export const ERROR_CODES: readonly ErrorCode[] = Object.values(ErrorCode);
 
