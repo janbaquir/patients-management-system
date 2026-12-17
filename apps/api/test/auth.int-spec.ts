@@ -1,4 +1,5 @@
 import { HttpStatus } from '@nestjs/common';
+import { JwtService } from '@nestjs/jwt';
 import type { NestExpressApplication } from '@nestjs/platform-express';
 import {
   ApiPath,
@@ -9,7 +10,10 @@ import {
   Role,
 } from '@pms/contracts';
 import request from 'supertest';
-import { createTestApp } from './app.js';
+import { JWT_ALGORITHM, JWT_AUDIENCE, JWT_ISSUER } from '../src/auth/jwt.js';
+import { durationToSeconds } from '../src/config/env.js';
+import { TEST_ENV, createTestApp } from './app.js';
+import { bearer } from './auth.js';
 import { TEST_USERS } from './users.js';
 
 // This app stays under the 5-per-minute login limit; the limit has its own file and app.
@@ -33,6 +37,26 @@ describe('POST /auth/login', () => {
     expect(Object.keys(res.body as object).sort()).toEqual(['token', 'user']);
     expect(res.body).toMatchObject({ user: { email: admin.email, role: Role.Admin } });
     expect(res.headers[HttpHeader.CacheControl]).toBe(CacheDirective.NoStore);
+  });
+
+  // The token AuthModule really signs, not one the test signs itself: dropping expiresIn or issuer
+  // from the module's signOptions fails here.
+  it('the login token carries the role, issuer, audience and TTL, and opens the API', async () => {
+    const { user } = TEST_USERS;
+    const res = await login({ email: user.email, password: user.password }).expect(HttpStatus.OK);
+    const { token } = LoginResponse.parse(res.body);
+    const claims = await new JwtService().verifyAsync<Record<string, unknown>>(token, {
+      secret: TEST_ENV.JWT_SECRET,
+      algorithms: [JWT_ALGORITHM],
+      issuer: JWT_ISSUER,
+      audience: JWT_AUDIENCE,
+    });
+    expect(claims).toMatchObject({ sub: user.id, email: user.email, role: Role.User });
+    expect(Number(claims['exp']) - Number(claims['iat'])).toBe(durationToSeconds(TEST_ENV.JWT_TTL));
+    await request(app.getHttpServer())
+      .get(ApiPath.Patients)
+      .set(bearer(token))
+      .expect(HttpStatus.OK);
   });
 
   it('the same generic 401 for an unknown email and a wrong password', async () => {
