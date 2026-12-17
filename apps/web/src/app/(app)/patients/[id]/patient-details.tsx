@@ -139,7 +139,7 @@ function PatientCard({
       <a
         key="email"
         href={`mailto:${patient.email}`}
-        className="break-all underline-offset-4 hover:underline"
+        className="inline-flex min-h-11 items-center break-all underline decoration-muted-foreground/50 underline-offset-4 hover:decoration-current md:min-h-0"
       >
         {patient.email}
       </a>,
@@ -149,7 +149,7 @@ function PatientCard({
       <a
         key="phone"
         href={`tel:${patient.phoneNumber}`}
-        className="tabular-nums underline-offset-4 hover:underline"
+        className="inline-flex min-h-11 items-center tabular-nums underline decoration-muted-foreground/50 underline-offset-4 hover:decoration-current md:min-h-0"
       >
         {formatPhone(patient.phoneNumber)}
       </a>,

@@ -156,7 +156,7 @@ function PatientCell({ patient }: { patient: Patient }) {
       ) : (
         <Link
           href={patientRoute(patient.id)}
-          className="flex min-h-11 min-w-0 items-center font-medium underline-offset-4 hover:underline md:min-h-0"
+          className="flex min-h-11 min-w-0 items-center font-medium underline-offset-4 hover:underline md:min-h-0 pointer-coarse:underline pointer-coarse:decoration-muted-foreground/50"
         >
           <span className="truncate" title={name}>
             {name}

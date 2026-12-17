@@ -2,6 +2,7 @@ import Link from 'next/link';
 import type { ReactNode } from 'react';
 import { FaultsBadge } from '@/components/faults-badge';
 import { ThemeMenu } from '@/components/theme-menu';
+import { APP_NAME } from '@/lib/app-name';
 import { AppRoute } from '@/lib/routes';
 
 export function AppHeader({ showFaults, children }: { showFaults: boolean; children?: ReactNode }) {
@@ -12,7 +13,8 @@ export function AppHeader({ showFaults, children }: { showFaults: boolean; child
           href={AppRoute.Patients}
           className="inline-flex h-11 items-center font-semibold tracking-tight md:h-auto"
         >
-          Patients
+          <span className="lg:hidden">Patients</span>
+          <span className="hidden lg:inline">{APP_NAME}</span>
         </Link>
         {showFaults && <FaultsBadge />}
         <div className="ml-auto flex items-center gap-1 sm:gap-2">
