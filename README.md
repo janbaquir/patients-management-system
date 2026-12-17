@@ -4,6 +4,8 @@
 
 A NestJS API (JWT auth, role-based access, a deliberately flaky data layer) and a Next.js web app that reaches it through its own backend-for-frontend.
 
+**Live:** https://95.217.110.93:9443, deployed from `main` by the [pipeline](#cicd-and-deployment), with the [simulated faults](#resilience-demo) on. The demo sign-ins come with the submission.
+
 ## Run with Docker
 
 Needs only Docker. Builds both apps, migrates and seeds the database, and waits until everything is healthy:
@@ -107,3 +109,4 @@ The core (everything above) took 3 h 38 min, from creating the repository to thi
 - A search uses its first 5 words; a spaced number (`+1 415 555`) needs to be typed as `415555`.
 - The login limit and the circuit breaker are in memory, so they are per API instance.
 - The session cookie holds the API token signed but not encrypted: users can read their own email and role from it.
+- The live site has no domain, so its certificate names the IP. Browsers ignore HSTS for an IP, so only the HTTP-to-HTTPS redirect protects a first visit typed as `http://`.
