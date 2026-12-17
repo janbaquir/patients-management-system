@@ -1,5 +1,15 @@
+import { HttpStatus } from '@nestjs/common';
 import type { NestExpressApplication } from '@nestjs/platform-express';
-import { ListPatientsResponse, Patient } from '@pms/contracts';
+import {
+  ApiPath,
+  CacheDirective,
+  ErrorCode,
+  HttpHeader,
+  ListPatientsResponse,
+  Patient,
+  patientPath,
+  Role,
+} from '@pms/contracts';
 import request from 'supertest';
 import { createTestApp, resetDb } from './app.js';
 import { bearer, tokenFor } from './auth.js';
@@ -21,7 +31,7 @@ describe('GET /patients and GET /patients/:id', () => {
   const list = (query: string) =>
     request(app.getHttpServer())
       .get(`/patients${query}`)
-      .set(bearer(tokenFor('user')));
+      .set(bearer(tokenFor(Role.User)));
 
   const lastNames = (body: ListBody) => body.data.map((p) => p.lastName);
   const fullNames = (body: ListBody) => body.data.map((p) => `${p.firstName} ${p.lastName}`);
@@ -102,7 +112,7 @@ describe('GET /patients and GET /patients/:id', () => {
     ['a backslash matches literally', '?search=%5C', (b) => expect(b.total).toBe(0)],
     ['a blank search is no search', '?search=%20%20%20', (b) => expect(b.total).toBe(9)],
   ])('%s', async (_name, query, check) => {
-    const res = await list(query).expect(200);
+    const res = await list(query).expect(HttpStatus.OK);
     expect(ListPatientsResponse.strict().parse(res.body)).toEqual(res.body);
     check(res.body as ListBody);
   });
@@ -113,40 +123,44 @@ describe('GET /patients and GET /patients/:id', () => {
     ['page=0', '?page=0'],
     ['page=abc', '?page=abc'],
     ['sortBy=email (not whitelisted)', '?sortBy=email'],
+    ['a NUL in the search (Postgres would reject it)', '?search=a%00b'],
     ['sortOrder=up', '?sortOrder=up'],
     ['a 101-character search', `?search=${'a'.repeat(101)}`],
     ['six search terms', '?search=a%20b%20c%20d%20e%20f'],
   ])('%s → 400 validation_failed', async (_name, query) => {
-    const res = await list(query).expect(400);
-    expect(res.body).toMatchObject({ errorCode: 'validation_failed' });
+    const res = await list(query).expect(HttpStatus.BAD_REQUEST);
+    expect(res.body).toMatchObject({ errorCode: ErrorCode.ValidationFailed });
   });
 
   it('responses carrying patient data are not cached', async () => {
-    const res = await list('').expect(200);
-    expect(res.headers['cache-control']).toBe('no-store');
+    const res = await list('').expect(HttpStatus.OK);
+    expect(res.headers[HttpHeader.CacheControl]).toBe(CacheDirective.NoStore);
   });
 
   it('GET /patients/:id returns exactly the Patient shape', async () => {
     const res = await request(app.getHttpServer())
-      .get(`/patients/${ids[3]}`)
-      .set(bearer(tokenFor('user')))
-      .expect(200)
-      .expect('Cache-Control', 'no-store');
+      .get(`${ApiPath.Patients}/${ids[3]}`)
+      .set(bearer(tokenFor(Role.User)))
+      .expect(HttpStatus.OK)
+      .expect(HttpHeader.CacheControl, CacheDirective.NoStore);
     expect(Patient.strict().parse(res.body)).toEqual(res.body);
     expect(res.body).toMatchObject({ firstName: 'Zoë', dob: '2000-02-29', version: 1 });
   });
 
   it('GET /patients/abc → 400; an unknown GUID → 404', async () => {
-    const auth = bearer(tokenFor('user'));
-    await request(app.getHttpServer()).get('/patients/abc').set(auth).expect(400);
-    const res = await request(app.getHttpServer())
-      .get('/patients/11111111-1111-1111-1111-111111111111')
+    const auth = bearer(tokenFor(Role.User));
+    await request(app.getHttpServer())
+      .get(patientPath('abc'))
       .set(auth)
-      .expect(404);
-    expect(res.body).toMatchObject({ errorCode: 'not_found' });
+      .expect(HttpStatus.BAD_REQUEST);
+    const res = await request(app.getHttpServer())
+      .get(patientPath('11111111-1111-1111-1111-111111111111'))
+      .set(auth)
+      .expect(HttpStatus.NOT_FOUND);
+    expect(res.body).toMatchObject({ errorCode: ErrorCode.NotFound });
   });
 
   it('30 list calls in a row are never rate limited', async () => {
-    for (let i = 0; i < 30; i++) await list('?limit=1').expect(200);
+    for (let i = 0; i < 30; i++) await list('?limit=1').expect(HttpStatus.OK);
   });
 });

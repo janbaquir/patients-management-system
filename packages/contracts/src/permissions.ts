@@ -1,16 +1,29 @@
-export const ROLES = ['admin', 'user'] as const;
-export type Role = (typeof ROLES)[number];
+export enum Role {
+  Admin = 'admin',
+  User = 'user',
+}
+export const ROLES: readonly Role[] = Object.values(Role);
 
-export const PERMISSIONS = {
-  admin: ['patients:read', 'patients:create', 'patients:update', 'patients:delete'],
-  user: ['patients:read'],
-} as const satisfies Record<Role, readonly string[]>;
+export enum Permission {
+  PatientsRead = 'patients:read',
+  PatientsCreate = 'patients:create',
+  PatientsUpdate = 'patients:update',
+  PatientsDelete = 'patients:delete',
+}
 
-export type Permission = (typeof PERMISSIONS)['admin'][number];
+/** Admin manages patients; user views only. The UI reads the same map, so it never drifts. */
+export const PERMISSIONS: Readonly<Record<Role, readonly Permission[]>> = {
+  [Role.Admin]: [
+    Permission.PatientsRead,
+    Permission.PatientsCreate,
+    Permission.PatientsUpdate,
+    Permission.PatientsDelete,
+  ],
+  [Role.User]: [Permission.PatientsRead],
+};
 
 /** The single source of truth for "may this role do that?", used by the API guards and the UI. */
 export function can(role: Role, permission: Permission): boolean {
-  // An unknown role (a stale token, a bad row) gets nothing: default deny, never a crash.
-  const granted = (PERMISSIONS as Record<string, readonly Permission[] | undefined>)[role];
-  return granted?.includes(permission) ?? false;
+  // An unknown role (a stale token, a bad row, even 'constructor') gets nothing: default deny.
+  return Object.hasOwn(PERMISSIONS, role) && PERMISSIONS[role].includes(permission);
 }

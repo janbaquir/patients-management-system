@@ -1,19 +1,22 @@
 import { describe, expect, it } from 'vitest';
-import { can, PERMISSIONS, type Role } from './permissions.js';
+import { can, Permission, PERMISSIONS, Role } from './permissions.js';
 
 describe('can', () => {
-  it.each(PERMISSIONS.admin)('lets admin %s', (permission) => {
-    expect(can('admin', permission)).toBe(true);
+  it.each(PERMISSIONS[Role.Admin])('lets admin %s', (permission) => {
+    expect(can(Role.Admin, permission)).toBe(true);
   });
 
   it('lets user read only', () => {
-    expect(can('user', 'patients:read')).toBe(true);
-    expect(can('user', 'patients:create')).toBe(false);
-    expect(can('user', 'patients:update')).toBe(false);
-    expect(can('user', 'patients:delete')).toBe(false);
+    expect(can(Role.User, Permission.PatientsRead)).toBe(true);
+    expect(can(Role.User, Permission.PatientsCreate)).toBe(false);
+    expect(can(Role.User, Permission.PatientsUpdate)).toBe(false);
+    expect(can(Role.User, Permission.PatientsDelete)).toBe(false);
   });
 
-  it('denies an unknown role instead of throwing', () => {
-    expect(can('guest' as Role, 'patients:read')).toBe(false);
-  });
+  it.each(['guest', 'constructor', 'toString', '__proto__'])(
+    'denies an unknown role (%s) instead of throwing',
+    (role) => {
+      expect(can(role as Role, Permission.PatientsRead)).toBe(false);
+    },
+  );
 });

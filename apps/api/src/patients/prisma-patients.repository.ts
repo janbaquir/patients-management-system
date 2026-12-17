@@ -1,5 +1,12 @@
 import { Injectable } from '@nestjs/common';
-import type { ListPatientsQuery, PatientInput, SortField } from '@pms/contracts';
+import {
+  fromIsoDate,
+  LIST_LIMITS,
+  type ListPatientsQuery,
+  type PatientInput,
+  searchTerms,
+  SortField,
+} from '@pms/contracts';
 import type { Actor } from '../auth/decorators.js';
 import { PrismaService } from '../database/prisma.service.js';
 import { Prisma } from '../generated/prisma/client.js';
@@ -16,18 +23,26 @@ export function scopeFor(_actor: Actor): Prisma.PatientWhereInput {
 /** Prisma sends `contains` as ILIKE '%…%' unescaped, so %, _ and \ must be escaped to match literally. */
 const literal = (s: string) => s.replace(/[\\%_]/g, '\\$&');
 
-/** Every term must match (AND); each may match a name or the email, or (3+ digits) the phone. */
+/** A term that could be (part of) a phone number: digits with optional + ( ) . - separators. */
+const PHONE_LIKE = /^[+\d().-]+$/;
+const NON_DIGITS = /\D/g;
+
+/**
+ * Every term must match (AND); each may match a name or the email, and a phone-like term with
+ * enough digits also matches the phone (so "ada.1990" does not match on 1990 in a phone number).
+ */
 export function searchWhere(search: string | undefined): Prisma.PatientWhereInput[] {
-  const terms = search?.split(/\s+/).filter(Boolean) ?? [];
-  return terms.map((term) => {
-    const contains = { contains: literal(term), mode: 'insensitive' as const };
+  return searchTerms(search).map((term) => {
+    const contains = { contains: literal(term), mode: Prisma.QueryMode.insensitive };
     const anyOf: Prisma.PatientWhereInput[] = [
       { firstName: contains },
       { lastName: contains },
       { email: contains },
     ];
-    const digits = term.replace(/\D/g, '');
-    if (digits.length >= 3) anyOf.push({ phoneNumber: { contains: digits } });
+    const digits = term.replace(NON_DIGITS, '');
+    if (PHONE_LIKE.test(term) && digits.length >= LIST_LIMITS.phoneSearchMinDigits) {
+      anyOf.push({ phoneNumber: { contains: digits } });
+    }
     return { OR: anyOf };
   });
 }
@@ -38,18 +53,16 @@ export function orderFor(
   order: Prisma.SortOrder,
 ): Prisma.PatientOrderByWithRelationInput[] {
   switch (sortBy) {
-    case 'lastName':
+    case SortField.LastName:
       return [{ lastName: order }, { firstName: order }, { id: order }];
-    case 'firstName':
+    case SortField.FirstName:
       return [{ firstName: order }, { lastName: order }, { id: order }];
-    case 'dob':
+    case SortField.Dob:
       return [{ dob: order }, { id: order }];
-    case 'createdAt':
+    case SortField.CreatedAt:
       return [{ createdAt: order }, { id: order }];
   }
 }
-
-const toDate = (isoDate: string) => new Date(`${isoDate}T00:00:00.000Z`);
 
 @Injectable()
 export class PrismaPatientsRepository implements PatientsRepository {
@@ -79,7 +92,7 @@ export class PrismaPatientsRepository implements PatientsRepository {
 
   create(actor: Actor, input: PatientInput): Promise<PatientRow> {
     return this.prisma.patient.create({
-      data: { ...input, dob: toDate(input.dob), createdById: actor.id, updatedById: actor.id },
+      data: { ...input, dob: fromIsoDate(input.dob), createdById: actor.id, updatedById: actor.id },
     });
   }
 
@@ -87,7 +100,12 @@ export class PrismaPatientsRepository implements PatientsRepository {
   async update(actor: Actor, id: string, input: PatientInput): Promise<PatientRow | null> {
     const rows = await this.prisma.patient.updateManyAndReturn({
       where: { id, ...scopeFor(actor) },
-      data: { ...input, dob: toDate(input.dob), updatedById: actor.id, version: { increment: 1 } },
+      data: {
+        ...input,
+        dob: fromIsoDate(input.dob),
+        updatedById: actor.id,
+        version: { increment: 1 },
+      },
     });
     return rows[0] ?? null;
   }

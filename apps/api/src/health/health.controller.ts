@@ -1,9 +1,11 @@
-import { Controller, Get, Header } from '@nestjs/common';
+import { Controller, Get, Header, HttpStatus } from '@nestjs/common';
+import { ConfigService } from '@nestjs/config';
+import { ApiPath, CacheDirective, ErrorCode, HealthStatus, HttpHeader } from '@pms/contracts';
 import { Public } from '../auth/decorators.js';
+import { RetryAfterSeconds } from '../common/error-mapping.js';
 import { ProblemException } from '../common/problem.js';
+import type { Env } from '../config/env.js';
 import { PrismaService } from '../database/prisma.service.js';
-
-const READY_TIMEOUT_MS = 1000;
 
 function withTimeout<T>(work: Promise<T>, ms: number): Promise<T> {
   let timer: NodeJS.Timeout | undefined;
@@ -13,28 +15,37 @@ function withTimeout<T>(work: Promise<T>, ms: number): Promise<T> {
   return Promise.race([work, timeout]).finally(() => clearTimeout(timer));
 }
 
-/** Liveness has no dependencies; readiness proves the database answers within a second. */
+/** Liveness has no dependencies; readiness proves the database answers within HEALTH_READY_TIMEOUT_MS. */
 @Public()
-@Controller('health')
+@Controller()
 export class HealthController {
-  constructor(private readonly prisma: PrismaService) {}
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly config: ConfigService<Env, true>,
+  ) {}
 
-  @Get('live')
-  @Header('Cache-Control', 'no-store')
+  @Get(ApiPath.HealthLive)
+  @Header(HttpHeader.CacheControl, CacheDirective.NoStore)
   live() {
-    return { status: 'ok' };
+    return { status: HealthStatus.Ok };
   }
 
-  @Get('ready')
-  @Header('Cache-Control', 'no-store')
+  @Get(ApiPath.HealthReady)
+  @Header(HttpHeader.CacheControl, CacheDirective.NoStore)
   async ready() {
     try {
-      await withTimeout(this.prisma.$queryRaw`SELECT 1`, READY_TIMEOUT_MS);
+      await withTimeout(
+        this.prisma.$queryRaw`SELECT 1`,
+        this.config.get('HEALTH_READY_TIMEOUT_MS', { infer: true }),
+      );
     } catch {
-      throw new ProblemException(503, 'dependency_unavailable', 'The database is not ready.', {
-        'Retry-After': '2',
-      });
+      throw new ProblemException(
+        HttpStatus.SERVICE_UNAVAILABLE,
+        ErrorCode.DependencyUnavailable,
+        'The database is not ready.',
+        { [HttpHeader.RetryAfter]: String(RetryAfterSeconds.DependencyUnavailable) },
+      );
     }
-    return { status: 'ok' };
+    return { status: HealthStatus.Ok };
   }
 }

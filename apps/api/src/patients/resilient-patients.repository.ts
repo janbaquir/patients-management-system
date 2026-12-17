@@ -15,6 +15,7 @@ import type { Actor } from '../auth/decorators.js';
 import { transientKind } from '../common/error-mapping.js';
 import { CircuitOpenError } from '../common/resilience-errors.js';
 import type { PatientsRepository } from './patients.repository.js';
+import { MS_PER_SECOND } from '../config/env.js';
 
 export interface ResilienceOptions {
   timeoutMs: number;
@@ -29,7 +30,7 @@ export interface ResilienceOptions {
  * Domain errors (duplicate email, not found, validation) never count.
  */
 export class ResilientPatientsRepository implements PatientsRepository {
-  private readonly logger = new Logger('PatientsRepository');
+  private readonly logger = new Logger(ResilientPatientsRepository.name);
   private readonly policy: IPolicy;
 
   constructor(
@@ -54,7 +55,7 @@ export class ResilientPatientsRepository implements PatientsRepository {
       return await this.policy.execute(({ signal }) => call(signal));
     } catch (err) {
       if (err instanceof BrokenCircuitError) {
-        throw new CircuitOpenError(Math.ceil(this.options.halfOpenMs / 1000));
+        throw new CircuitOpenError(Math.ceil(this.options.halfOpenMs / MS_PER_SECOND));
       }
       throw err;
     }

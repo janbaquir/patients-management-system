@@ -1,10 +1,10 @@
-import { HttpException } from '@nestjs/common';
+import { HttpException, HttpStatus } from '@nestjs/common';
 import type { ErrorCode, FieldError } from '@pms/contracts';
 
 /** An HTTP error with a stable errorCode; the problem+json filter renders it. */
 export class ProblemException extends HttpException {
   constructor(
-    status: number,
+    status: HttpStatus,
     override readonly errorCode: ErrorCode,
     readonly detail?: string,
     readonly headers: Record<string, string> = {},
@@ -15,7 +15,7 @@ export class ProblemException extends HttpException {
 
 /** What the filter needs to answer one failed request. */
 export interface MappedError {
-  status: number;
+  status: HttpStatus;
   errorCode: ErrorCode;
   detail?: string;
   errors?: FieldError[];

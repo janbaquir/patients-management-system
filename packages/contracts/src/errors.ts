@@ -1,22 +1,28 @@
-export const ERROR_CODES = [
-  'validation_failed',
-  'bad_request',
-  'invalid_credentials',
-  'missing_credentials',
-  'invalid_token',
-  'token_expired',
-  'forbidden',
-  'not_found',
-  'email_taken',
-  'conflict',
-  'constraint_violation',
-  'version_conflict',
-  'rate_limited',
-  'dependency_timeout',
-  'dependency_unavailable',
-  'internal_error',
-] as const;
-export type ErrorCode = (typeof ERROR_CODES)[number];
+/** Every errorCode the API (and later the BFF) can return in a problem+json body. */
+export enum ErrorCode {
+  ValidationFailed = 'validation_failed',
+  BadRequest = 'bad_request',
+  InvalidCredentials = 'invalid_credentials',
+  MissingCredentials = 'missing_credentials',
+  InvalidToken = 'invalid_token',
+  TokenExpired = 'token_expired',
+  Forbidden = 'forbidden',
+  NotFound = 'not_found',
+  EmailTaken = 'email_taken',
+  Conflict = 'conflict',
+  ConstraintViolation = 'constraint_violation',
+  VersionConflict = 'version_conflict',
+  RateLimited = 'rate_limited',
+  DependencyTimeout = 'dependency_timeout',
+  DependencyUnavailable = 'dependency_unavailable',
+  InternalError = 'internal_error',
+}
+export const ERROR_CODES: readonly ErrorCode[] = Object.values(ErrorCode);
+
+/** RFC 9457: "about:blank" means the HTTP status title is the whole explanation of the type. */
+export enum ProblemType {
+  AboutBlank = 'about:blank',
+}
 
 export interface FieldError {
   field: string;

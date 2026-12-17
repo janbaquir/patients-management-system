@@ -25,7 +25,15 @@ import { JWT_ALGORITHM, JWT_AUDIENCE, JWT_ISSUER } from './jwt.js';
       }),
     }),
     // One default throttler (a plain Retry-After header), applied with @UseGuards on login only.
-    ThrottlerModule.forRoot([{ ttl: 60_000, limit: 5 }]),
+    ThrottlerModule.forRootAsync({
+      inject: [ConfigService],
+      useFactory: (config: ConfigService<Env, true>) => [
+        {
+          ttl: config.get('LOGIN_RATE_WINDOW_MS', { infer: true }),
+          limit: config.get('LOGIN_RATE_LIMIT', { infer: true }),
+        },
+      ],
+    }),
   ],
   controllers: [AuthController],
   providers: [

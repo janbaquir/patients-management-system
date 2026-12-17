@@ -1,3 +1,5 @@
+import { HttpStatus } from '@nestjs/common';
+import { ApiPath, ErrorCode, HttpHeader, MediaType, Role } from '@pms/contracts';
 import type { NestExpressApplication } from '@nestjs/platform-express';
 import pg from 'pg';
 import request from 'supertest';
@@ -25,20 +27,23 @@ describe('simulated faults (chaos forced on)', () => {
 
   it('GET /patients → 503 dependency_unavailable with Retry-After and a problem body', async () => {
     const res = await request(app.getHttpServer())
-      .get('/patients')
-      .set(bearer(tokenFor('user')))
-      .expect(503)
-      .expect('Content-Type', /application\/problem\+json/);
-    expect(res.headers['retry-after']).toBe('2');
-    expect(res.body).toMatchObject({ status: 503, errorCode: 'dependency_unavailable' });
-    expect(res.body).toHaveProperty('requestId', res.headers['x-request-id']);
+      .get(ApiPath.Patients)
+      .set(bearer(tokenFor(Role.User)))
+      .expect(HttpStatus.SERVICE_UNAVAILABLE)
+      .expect((r) => expect(r.headers[HttpHeader.ContentType]).toContain(MediaType.ProblemJson));
+    expect(res.headers[HttpHeader.RetryAfter]).toBe('2');
+    expect(res.body).toMatchObject({
+      status: HttpStatus.SERVICE_UNAVAILABLE,
+      errorCode: ErrorCode.DependencyUnavailable,
+    });
+    expect(res.body).toHaveProperty('requestId', res.headers[HttpHeader.RequestId]);
   });
 
   it('a failed write never reaches the database', async () => {
     await resetDb();
     await request(app.getHttpServer())
-      .post('/patients')
-      .set(bearer(tokenFor('admin')))
+      .post(ApiPath.Patients)
+      .set(bearer(tokenFor(Role.Admin)))
       .send({
         firstName: 'A',
         lastName: 'B',
@@ -46,7 +51,7 @@ describe('simulated faults (chaos forced on)', () => {
         phoneNumber: '+12125550100',
         dob: '1990-01-01',
       })
-      .expect(503);
+      .expect(HttpStatus.SERVICE_UNAVAILABLE);
     const client = new pg.Client({ connectionString: inject('databaseUrl') });
     await client.connect();
     const { rows } = await client.query<{ n: string }>('SELECT count(*) AS n FROM patients');
@@ -55,7 +60,7 @@ describe('simulated faults (chaos forced on)', () => {
   });
 
   it('auth and health are not wrapped by the simulation', async () => {
-    await request(app.getHttpServer()).get('/health/ready').expect(200);
+    await request(app.getHttpServer()).get(ApiPath.HealthReady).expect(HttpStatus.OK);
   });
 });
 
@@ -79,17 +84,17 @@ describe('a real database timeout (locked table, statement_timeout 200 ms)', () 
     await locker.query('LOCK TABLE patients IN ACCESS EXCLUSIVE MODE');
     try {
       const res = await request(app.getHttpServer())
-        .get('/patients')
-        .set(bearer(tokenFor('user')))
-        .expect(503);
-      expect(res.headers['retry-after']).toBe('1');
-      expect(res.body).toMatchObject({ errorCode: 'dependency_timeout' });
+        .get(ApiPath.Patients)
+        .set(bearer(tokenFor(Role.User)))
+        .expect(HttpStatus.SERVICE_UNAVAILABLE);
+      expect(res.headers[HttpHeader.RetryAfter]).toBe('1');
+      expect(res.body).toMatchObject({ errorCode: ErrorCode.DependencyTimeout });
     } finally {
       await locker.query('ROLLBACK');
     }
     await request(app.getHttpServer())
-      .get('/patients')
-      .set(bearer(tokenFor('user')))
-      .expect(200);
+      .get(ApiPath.Patients)
+      .set(bearer(tokenFor(Role.User)))
+      .expect(HttpStatus.OK);
   });
 });

@@ -3,19 +3,25 @@
  * patients. Every patient row goes through the same PatientInput schema the API uses.
  */
 import 'dotenv/config';
-import { PatientInput } from '@pms/contracts';
+import { fromIsoDate, PatientInput, Role, toIsoDate } from '@pms/contracts';
 import { PrismaPg } from '@prisma/adapter-pg';
 import bcrypt from 'bcrypt';
 import { mulberry32 } from '../common/random.js';
-import { PrismaClient, type Role } from '../generated/prisma/client.js';
+import { validateSeedEnv } from '../config/env.js';
+import { PrismaClient } from '../generated/prisma/client.js';
+import { roleToDb } from './roles.js';
 
 const PATIENT_COUNT = 120;
-
-function required(name: string): string {
-  const value = process.env[name];
-  if (!value) throw new Error(`${name} is not set (copy apps/api/.env.example to apps/api/.env)`);
-  return value;
-}
+/** Fixed, so every fresh database gets the same patients (handy in demos and bug reports). */
+const RANDOM_SEED = 20261217;
+const EARLIEST_SEED_DOB = Date.UTC(1930, 0, 1);
+/** Every LEAP_DAY_EVERY-th patient is born on Feb 29, to prove leap days round-trip. */
+const LEAP_DAY_EVERY = 40;
+const LEAP_DAY_BIRTHS = ['1952-02-29', '1988-02-29', '2004-02-29'] as const;
+/** US numbers in the 555-01xx range, reserved for fiction. */
+const FICTIONAL_EXCHANGE = '55501';
+const PHONE_LINES = 100;
+const EMAIL_DOMAIN = 'example.com';
 
 const FIRST_NAMES = [
   'Zoë',
@@ -75,64 +81,52 @@ const pick = <T>(rand: () => number, items: readonly T[]): T =>
   items[Math.floor(rand() * items.length)]!;
 
 function randomDob(rand: () => number, i: number): string {
-  // A few fixed leap-day births prove Feb 29 round-trips.
-  if (i % 40 === 0) return ['1952-02-29', '1988-02-29', '2004-02-29'][(i / 40) % 3]!;
-  const start = Date.UTC(1930, 0, 1);
-  const end = Date.UTC(
-    new Date().getUTCFullYear(),
-    new Date().getUTCMonth(),
-    new Date().getUTCDate(),
-  );
-  return new Date(start + Math.floor(rand() * (end - start))).toISOString().slice(0, 10);
+  if (i % LEAP_DAY_EVERY === 0) {
+    return LEAP_DAY_BIRTHS[(i / LEAP_DAY_EVERY) % LEAP_DAY_BIRTHS.length]!;
+  }
+  const end = fromIsoDate(toIsoDate(new Date())).getTime(); // today, UTC midnight
+  return toIsoDate(new Date(EARLIEST_SEED_DOB + Math.floor(rand() * (end - EARLIEST_SEED_DOB))));
 }
 
 function buildPatients(count: number): PatientInput[] {
-  const rand = mulberry32(20261217);
+  const rand = mulberry32(RANDOM_SEED);
   return Array.from({ length: count }, (_, i) => {
     const firstName = pick(rand, FIRST_NAMES);
     const lastName = pick(rand, LAST_NAMES);
-    const line = String(i % 100).padStart(2, '0');
+    const line = String(i % PHONE_LINES).padStart(String(PHONE_LINES - 1).length, '0');
     return PatientInput.parse({
       firstName,
       lastName,
-      email: `${slug(firstName)}.${slug(lastName)}.${i + 1}@example.com`,
-      phoneNumber: `+1${pick(rand, AREA_CODES)}55501${line}`,
+      email: `${slug(firstName)}.${slug(lastName)}.${i + 1}@${EMAIL_DOMAIN}`,
+      phoneNumber: `+1${pick(rand, AREA_CODES)}${FICTIONAL_EXCHANGE}${line}`,
       dob: randomDob(rand, i),
     });
   });
 }
 
 async function main() {
+  // Copy apps/api/.env.example to apps/api/.env first; this names every missing setting.
+  const env = validateSeedEnv(process.env);
   const prisma = new PrismaClient({
     adapter: new PrismaPg({
-      connectionString: required('DATABASE_URL'),
-      connectionTimeoutMillis: 5000,
+      connectionString: env.DATABASE_URL,
+      connectionTimeoutMillis: env.DB_CONNECT_TIMEOUT_MS,
     }),
   });
   try {
-    const cost = Number(process.env['BCRYPT_COST'] ?? 12);
-    const users: { email: string; password: string; role: Role }[] = [
-      {
-        email: required('SEED_ADMIN_EMAIL'),
-        password: required('SEED_ADMIN_PASSWORD'),
-        role: 'admin',
-      },
-      {
-        email: required('SEED_USER_EMAIL'),
-        password: required('SEED_USER_PASSWORD'),
-        role: 'user',
-      },
+    const users = [
+      { email: env.SEED_ADMIN_EMAIL, password: env.SEED_ADMIN_PASSWORD, role: Role.Admin },
+      { email: env.SEED_USER_EMAIL, password: env.SEED_USER_PASSWORD, role: Role.User },
     ];
-    const ids: Record<Role, string> = { admin: '', user: '' };
-    for (const u of users) {
-      const email = u.email.trim().toLowerCase();
-      const passwordHash = await bcrypt.hash(u.password, cost);
+    const ids: Record<Role, string> = { [Role.Admin]: '', [Role.User]: '' };
+    for (const { email, password, role } of users) {
+      const passwordHash = await bcrypt.hash(password, env.BCRYPT_COST);
       const row = await prisma.user.upsert({
         where: { email },
-        update: { passwordHash, role: u.role },
-        create: { email, passwordHash, role: u.role },
+        update: { passwordHash, role: roleToDb[role] },
+        create: { email, passwordHash, role: roleToDb[role] },
       });
-      ids[u.role] = row.id;
+      ids[role] = row.id;
     }
 
     const existing = await prisma.patient.count();
@@ -144,9 +138,9 @@ async function main() {
     await prisma.patient.createMany({
       data: patients.map((p) => ({
         ...p,
-        dob: new Date(`${p.dob}T00:00:00.000Z`),
-        createdById: ids.admin,
-        updatedById: ids.admin,
+        dob: fromIsoDate(p.dob),
+        createdById: ids[Role.Admin],
+        updatedById: ids[Role.Admin],
       })),
     });
     console.log(`Seed: users upserted; ${patients.length} patients inserted.`);

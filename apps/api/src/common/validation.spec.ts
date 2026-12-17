@@ -1,4 +1,4 @@
-import { StandardSchemaValidationPipe } from '@nestjs/common';
+import { HttpStatus, StandardSchemaValidationPipe } from '@nestjs/common';
 import { z } from 'zod';
 import { SchemaValidationException, validationExceptionFactory } from './validation.js';
 
@@ -28,6 +28,6 @@ describe('validationExceptionFactory', () => {
   });
 
   it('is a 400', () => {
-    expect(new SchemaValidationException([]).getStatus()).toBe(400);
+    expect(new SchemaValidationException([]).getStatus()).toBe(HttpStatus.BAD_REQUEST);
   });
 });

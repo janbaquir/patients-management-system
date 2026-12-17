@@ -11,12 +11,12 @@ export class PrismaService extends PrismaClient implements OnModuleDestroy {
       adapter: new PrismaPg({
         connectionString: config.get('DATABASE_URL', { infer: true }),
         // The pg adapter has no connect timeout by default; a dead database must fail fast.
-        connectionTimeoutMillis: 2000,
+        connectionTimeoutMillis: config.get('DB_CONNECT_TIMEOUT_MS', { infer: true }),
         // Postgres cancels a slow statement (57014) before the API's own timeout gives up.
         statement_timeout: config.get('DB_STATEMENT_TIMEOUT_MS', { infer: true }),
-        max: 10,
+        max: config.get('DB_POOL_MAX', { infer: true }),
       }),
-      transactionOptions: { maxWait: 2000 },
+      transactionOptions: { maxWait: config.get('DB_TX_MAX_WAIT_MS', { infer: true }) },
     });
   }
 

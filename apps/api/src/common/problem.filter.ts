@@ -1,11 +1,11 @@
-import { type ArgumentsHost, Catch, type ExceptionFilter } from '@nestjs/common';
-import type { Problem } from '@pms/contracts';
+import { type ArgumentsHost, Catch, type ExceptionFilter, HttpStatus } from '@nestjs/common';
+import { ErrorCode, MediaType, type Problem, ProblemType } from '@pms/contracts';
 import type { Request, Response } from 'express';
 import { STATUS_CODES } from 'node:http';
 import { InjectPinoLogger, PinoLogger } from 'nestjs-pino';
 import { Prisma } from '../generated/prisma/client.js';
 import { databaseCode, mapError } from './error-mapping.js';
-import { requestId as newRequestId } from './logging.js';
+import { ERROR_CODE_LOCAL, requestId as newRequestId, pathOnly } from './logging.js';
 
 /** Log-safe facts about an error: never `meta`, bodies or values (they can hold patient data). */
 function describe(err: unknown): Record<string, unknown> {
@@ -33,7 +33,7 @@ export class ProblemFilter implements ExceptionFilter {
     const early = typeof req.id !== 'string';
     const requestId = typeof req.id === 'string' ? req.id : newRequestId(req, res);
     if (early) {
-      const path = (req.originalUrl ?? req.url).split('?')[0];
+      const path = pathOnly(req.originalUrl ?? req.url);
       this.logger.warn(
         {
           req: { id: requestId, method: req.method, path },
@@ -44,27 +44,28 @@ export class ProblemFilter implements ExceptionFilter {
       );
     }
 
-    if (mapped.status >= 500) {
-      const level = mapped.errorCode === 'internal_error' ? 'error' : 'warn';
+    if (mapped.status >= HttpStatus.INTERNAL_SERVER_ERROR) {
+      // A 503 is an expected, handled outage; only an unexplained 500 is an error.
+      const level = mapped.errorCode === ErrorCode.InternalError ? 'error' : 'warn';
       this.logger[level](
         { errorCode: mapped.errorCode, err: describe(exception) },
         'request failed',
       );
     }
-    res.locals['errorCode'] = mapped.errorCode; // picked up by the request log line
+    res.locals[ERROR_CODE_LOCAL] = mapped.errorCode; // picked up by the request log line
     if (res.headersSent) return;
 
     const body: Problem = {
-      type: 'about:blank',
+      type: ProblemType.AboutBlank,
       title: STATUS_CODES[mapped.status] ?? 'Error',
       status: mapped.status,
       ...(mapped.detail ? { detail: mapped.detail } : {}),
-      instance: (req.originalUrl ?? req.url).split('?')[0] ?? '/',
+      instance: pathOnly(req.originalUrl ?? req.url) || '/',
       errorCode: mapped.errorCode,
       requestId,
       ...(mapped.errors ? { errors: mapped.errors } : {}),
     };
     for (const [name, value] of Object.entries(mapped.headers ?? {})) res.setHeader(name, value);
-    res.status(mapped.status).type('application/problem+json').json(body);
+    res.status(mapped.status).type(MediaType.ProblemJson).json(body);
   }
 }

@@ -1,24 +1,81 @@
+import { Email } from '@pms/contracts';
 import { z } from 'zod';
 
+export enum NodeEnv {
+  Development = 'development',
+  Test = 'test',
+  Production = 'production',
+}
+
+/** pino's levels, in order of severity. */
+export enum LogLevel {
+  Fatal = 'fatal',
+  Error = 'error',
+  Warn = 'warn',
+  Info = 'info',
+  Debug = 'debug',
+  Trace = 'trace',
+  Silent = 'silent',
+}
+
+/** Units accepted in durations such as JWT_TTL=30m. */
+export enum DurationUnit {
+  Seconds = 's',
+  Minutes = 'm',
+  Hours = 'h',
+  Days = 'd',
+}
+
+export const MS_PER_SECOND = 1000;
+const SECONDS_PER: Record<DurationUnit, number> = {
+  [DurationUnit.Seconds]: 1,
+  [DurationUnit.Minutes]: 60,
+  [DurationUnit.Hours]: 60 * 60,
+  [DurationUnit.Days]: 24 * 60 * 60,
+};
+const DURATION = new RegExp(`^(\\d+)([${Object.values(DurationUnit).join('')}])$`);
+
+const MAX_TCP_PORT = 65_535;
+const MIN_JWT_SECRET_LENGTH = 32;
+/** bcrypt cost: 4 is the library minimum (tests); above 15 a login takes seconds. */
+const BCRYPT_COST_RANGE = { min: 4, max: 15 } as const;
+
 const ms = (fallback: number) => z.coerce.number().int().min(0).default(fallback);
+const count = (fallback: number) => z.coerce.number().int().min(1).default(fallback);
 const rate = (fallback: number) => z.coerce.number().min(0).max(1).default(fallback);
 
-/** Every setting the API reads, validated once at startup so a bad deploy fails fast and loudly. */
+const DatabaseUrl = z.string().regex(/^postgres(ql)?:\/\//, 'Must be a postgresql:// URL');
+const BcryptCost = z.coerce
+  .number()
+  .int()
+  .min(BCRYPT_COST_RANGE.min)
+  .max(BCRYPT_COST_RANGE.max)
+  .default(12);
+const DbConnectTimeoutMs = ms(2000);
+
+/**
+ * Every setting the API reads, validated once at startup so a bad deploy fails fast and loudly.
+ * Defaults are the documented values in .env.example.
+ */
 export const EnvSchema = z
   .object({
-    NODE_ENV: z.enum(['development', 'test', 'production']).default('development'),
-    DATABASE_URL: z.string().regex(/^postgres(ql)?:\/\//, 'Must be a postgresql:// URL'),
-    PORT: z.coerce.number().int().min(1).max(65535).default(9301),
-    JWT_SECRET: z.string().min(32, 'Must be at least 32 characters'),
+    NODE_ENV: z.enum(NodeEnv).default(NodeEnv.Development),
+    DATABASE_URL: DatabaseUrl,
+    PORT: z.coerce.number().int().min(1).max(MAX_TCP_PORT).default(9301),
+    JWT_SECRET: z
+      .string()
+      .min(MIN_JWT_SECRET_LENGTH, `Must be at least ${MIN_JWT_SECRET_LENGTH} characters`),
     JWT_TTL: z
       .string()
-      .regex(/^\d+[smhd]$/, 'Use a duration such as 30m or 2m')
-      .default('30m'),
-    BCRYPT_COST: z.coerce.number().int().min(4).max(15).default(12),
-    LOG_LEVEL: z
-      .enum(['fatal', 'error', 'warn', 'info', 'debug', 'trace', 'silent'])
-      .default('info'),
+      .regex(DURATION, 'Use a duration such as 30m or 2m')
+      .default(`30${DurationUnit.Minutes}`),
+    BCRYPT_COST: BcryptCost,
+    LOG_LEVEL: z.enum(LogLevel).default(LogLevel.Info),
     TRUST_PROXY: z.coerce.number().int().min(0).default(1),
+
+    // Login rate limit: attempts per window, per client IP.
+    LOGIN_RATE_LIMIT: count(5),
+    LOGIN_RATE_WINDOW_MS: ms(60_000),
 
     CHAOS_ENABLED: z.stringbool().default(false),
     CHAOS_FAILURE_RATE: rate(0.08),
@@ -33,8 +90,12 @@ export const EnvSchema = z
 
     DB_TIMEOUT_MS: ms(3000),
     DB_STATEMENT_TIMEOUT_MS: ms(2500),
-    BREAKER_FAILURES: z.coerce.number().int().min(1).default(5),
-    BREAKER_HALF_OPEN_MS: ms(10000),
+    DB_CONNECT_TIMEOUT_MS: DbConnectTimeoutMs,
+    DB_TX_MAX_WAIT_MS: ms(2000),
+    DB_POOL_MAX: count(10),
+    BREAKER_FAILURES: count(5),
+    BREAKER_HALF_OPEN_MS: ms(10_000),
+    HEALTH_READY_TIMEOUT_MS: ms(1000),
   })
   .refine((e) => e.CHAOS_LATENCY_MIN_MS <= e.CHAOS_LATENCY_MAX_MS, {
     path: ['CHAOS_LATENCY_MAX_MS'],
@@ -47,19 +108,33 @@ export const EnvSchema = z
 
 export type Env = z.infer<typeof EnvSchema>;
 
-const UNIT_SECONDS = { s: 1, m: 60, h: 3600, d: 86400 } as const;
+/** What `prisma db seed` needs: the database, the hashing cost and the two demo accounts. */
+export const SeedEnvSchema = z.object({
+  DATABASE_URL: DatabaseUrl,
+  BCRYPT_COST: BcryptCost,
+  DB_CONNECT_TIMEOUT_MS: DbConnectTimeoutMs,
+  SEED_ADMIN_EMAIL: Email,
+  SEED_ADMIN_PASSWORD: z.string().min(1),
+  SEED_USER_EMAIL: Email,
+  SEED_USER_PASSWORD: z.string().min(1),
+});
+export type SeedEnv = z.infer<typeof SeedEnvSchema>;
 
 /** "30m" → 1800. JWT_TTL is validated by the schema above, so the format is known. */
 export function durationToSeconds(duration: string): number {
-  const unit = duration.slice(-1) as keyof typeof UNIT_SECONDS;
-  return Number(duration.slice(0, -1)) * UNIT_SECONDS[unit];
+  const [, amount, unit] = DURATION.exec(duration) ?? [];
+  return Number(amount) * SECONDS_PER[unit as DurationUnit];
 }
 
-/** Used by ConfigModule.forRoot({ validate }). Throws one readable error listing every bad setting. */
-export function validateEnv(raw: Record<string, unknown>): Env {
-  const result = EnvSchema.safeParse(raw);
+function parseOrThrow<T>(schema: z.ZodType<T>, raw: Record<string, unknown>): T {
+  const result = schema.safeParse(raw);
   if (!result.success) {
     throw new Error(`Invalid environment:\n${z.prettifyError(result.error)}`);
   }
   return result.data;
 }
+
+/** Throws one readable error listing every bad setting. */
+export const validateEnv = (raw: Record<string, unknown>): Env => parseOrThrow(EnvSchema, raw);
+export const validateSeedEnv = (raw: Record<string, unknown>): SeedEnv =>
+  parseOrThrow(SeedEnvSchema, raw);

@@ -1,12 +1,13 @@
 import { randomUUID } from 'node:crypto';
-import { Injectable, type OnModuleInit } from '@nestjs/common';
+import { HttpStatus, Injectable, type OnModuleInit } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { JwtService } from '@nestjs/jwt';
-import type { LoginInput, LoginResponse } from '@pms/contracts';
+import { ErrorCode, type LoginInput, type LoginResponse } from '@pms/contracts';
 import bcrypt from 'bcrypt';
 import { ProblemException } from '../common/problem.js';
 import type { Env } from '../config/env.js';
 import { PrismaService } from '../database/prisma.service.js';
+import { roleFromDb } from '../database/roles.js';
 import type { JwtClaims } from './jwt.js';
 
 @Injectable()
@@ -32,12 +33,14 @@ export class AuthService implements OnModuleInit {
     const matches = await bcrypt.compare(password, user?.passwordHash ?? this.dummyHash);
     if (!user || !matches) {
       // One message for both cases, so the response doesn't reveal which emails exist.
-      throw new ProblemException(401, 'invalid_credentials', 'Invalid email or password.');
+      throw new ProblemException(
+        HttpStatus.UNAUTHORIZED,
+        ErrorCode.InvalidCredentials,
+        'Invalid email or password.',
+      );
     }
-    const claims: JwtClaims = { sub: user.id, email: user.email, role: user.role };
-    return {
-      token: await this.jwt.signAsync(claims),
-      user: { email: user.email, role: user.role },
-    };
+    const role = roleFromDb[user.role];
+    const claims: JwtClaims = { sub: user.id, email: user.email, role };
+    return { token: await this.jwt.signAsync(claims), user: { email: user.email, role } };
   }
 }

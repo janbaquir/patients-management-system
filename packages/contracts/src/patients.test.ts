@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { ListPatientsQuery, PatientInput } from './patients.js';
+import { ListPatientsQuery, PatientInput, SortField, SortOrder } from './patients.js';
 
 const valid = {
   firstName: 'Ada',
@@ -39,6 +39,8 @@ describe('PatientInput', () => {
   it('requires E.164 phone numbers', () => {
     expect(issueFields({ ...valid, phoneNumber: '415-555-0123' })).toEqual(['phoneNumber']);
     expect(issueFields({ ...valid, phoneNumber: '+0123' })).toEqual(['phoneNumber']);
+    expect(issueFields({ ...valid, phoneNumber: '+12' })).toEqual(['phoneNumber']); // too short
+    expect(issueFields({ ...valid, phoneNumber: '+1234567890123456' })).toEqual(['phoneNumber']); // 16 digits
   });
 
   it('checks the calendar for dob', () => {
@@ -56,6 +58,11 @@ describe('PatientInput', () => {
     expect(issueFields({ ...valid, dob: '2026-12-19' })).toEqual(['dob']);
   });
 
+  it('rejects control characters in names (Postgres rejects NUL)', () => {
+    expect(issueFields({ ...valid, firstName: 'A\u0000' })).toEqual(['firstName']);
+    expect(issueFields({ ...valid, lastName: 'B\u0007' })).toEqual(['lastName']);
+  });
+
   it('rejects server-owned and unknown keys', () => {
     const result = PatientInput.safeParse({ ...valid, id: 'x', version: 3 });
     expect(result.success).toBe(false);
@@ -68,8 +75,8 @@ describe('ListPatientsQuery', () => {
     expect(ListPatientsQuery.parse({})).toEqual({
       page: 1,
       limit: 10,
-      sortBy: 'lastName',
-      sortOrder: 'asc',
+      sortBy: SortField.LastName,
+      sortOrder: SortOrder.Asc,
     });
   });
 
@@ -85,6 +92,10 @@ describe('ListPatientsQuery', () => {
   it('treats a blank search as none and caps the terms', () => {
     expect(ListPatientsQuery.parse({ search: '   ' }).search).toBeUndefined();
     expect(ListPatientsQuery.safeParse({ search: 'a b c d e f' }).success).toBe(false);
+  });
+
+  it('rejects control characters in the search', () => {
+    expect(ListPatientsQuery.safeParse({ search: 'a\u0000' }).success).toBe(false);
   });
 
   it('only sorts by whitelisted fields', () => {

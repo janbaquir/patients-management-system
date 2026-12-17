@@ -1,3 +1,5 @@
+import { HttpStatus } from '@nestjs/common';
+import { ErrorCode, Role } from '@pms/contracts';
 import { ConfigService } from '@nestjs/config';
 import { JwtService } from '@nestjs/jwt';
 import bcrypt from 'bcrypt';
@@ -14,7 +16,7 @@ const jwt = new JwtService({
 const config = new ConfigService<Env, true>({ BCRYPT_COST: 4 });
 
 async function makeService(
-  user: { id: string; email: string; role: 'admin' | 'user'; password: string } | null,
+  user: { id: string; email: string; role: Role.Admin | 'user'; password: string } | null,
 ) {
   const passwordHash = user ? await bcrypt.hash(user.password, 4) : '';
   const prisma = {
@@ -28,7 +30,7 @@ async function makeService(
 const ada = {
   id: '11111111-1111-4111-8111-111111111111',
   email: 'ada@example.com',
-  role: 'admin' as const,
+  role: Role.Admin as const,
   password: 'right-password',
 };
 
@@ -51,16 +53,16 @@ describe('AuthService.login', () => {
       .catch((e: unknown) => e);
     expect(error).toBeInstanceOf(ProblemException);
     expect(error).toMatchObject({
-      errorCode: 'invalid_credentials',
+      errorCode: ErrorCode.InvalidCredentials,
       detail: 'Invalid email or password.',
     });
-    expect((error as ProblemException).getStatus()).toBe(401);
+    expect((error as ProblemException).getStatus()).toBe(HttpStatus.UNAUTHORIZED);
   });
 
   it('signs a token with the right claims, issuer, audience and expiry', async () => {
     const service = await makeService(ada);
     const result = await service.login({ email: ada.email, password: ada.password });
-    expect(result.user).toEqual({ email: ada.email, role: 'admin' });
+    expect(result.user).toEqual({ email: ada.email, role: Role.Admin });
     const claims = await jwt.verifyAsync<Record<string, unknown>>(result.token, {
       issuer: 'pms-api',
       audience: 'pms-web',
@@ -69,7 +71,7 @@ describe('AuthService.login', () => {
     expect(claims).toMatchObject({
       sub: ada.id,
       email: ada.email,
-      role: 'admin',
+      role: Role.Admin,
       iss: 'pms-api',
       aud: 'pms-web',
     });

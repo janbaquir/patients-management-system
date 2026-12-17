@@ -1,15 +1,29 @@
+import { HttpStatus } from '@nestjs/common';
 import { setTimeout as sleep } from 'node:timers/promises';
-import type { ListPatientsQuery } from '@pms/contracts';
+import {
+  ErrorCode,
+  HttpHeader,
+  type ListPatientsQuery,
+  Role,
+  SortField,
+  SortOrder,
+} from '@pms/contracts';
 import type { Actor } from '../auth/decorators.js';
-import { mapError } from '../common/error-mapping.js';
+import { mapError, RetryAfterSeconds } from '../common/error-mapping.js';
+import { MS_PER_SECOND } from '../config/env.js';
 import { CircuitOpenError, InjectedFailureError } from '../common/resilience-errors.js';
 import { Prisma } from '../generated/prisma/client.js';
 import { ChaosPatientsRepository } from './chaos-patients.repository.js';
 import type { PatientsRepository } from './patients.repository.js';
 import { ResilientPatientsRepository } from './resilient-patients.repository.js';
 
-const actor: Actor = { id: 'u1', email: 'a@example.com', role: 'admin' };
-const query: ListPatientsQuery = { page: 1, limit: 10, sortBy: 'lastName', sortOrder: 'asc' };
+const actor: Actor = { id: 'u1', email: 'a@example.com', role: Role.Admin };
+const query: ListPatientsQuery = {
+  page: 1,
+  limit: 10,
+  sortBy: SortField.LastName,
+  sortOrder: SortOrder.Asc,
+};
 const noLatency = { latencyMinMs: 0, latencyMaxMs: 0, spikeRate: 0, spikeMs: 0 };
 
 function fakeRepo(list: PatientsRepository['list']): PatientsRepository {
@@ -75,9 +89,9 @@ describe('ResilientPatientsRepository', () => {
     const error = await errorOf(resilient.list(actor, query));
     expect(Date.now() - started).toBeLessThan(1_000);
     expect(mapError(error)).toMatchObject({
-      status: 503,
-      errorCode: 'dependency_timeout',
-      headers: { 'Retry-After': '1' },
+      status: HttpStatus.SERVICE_UNAVAILABLE,
+      errorCode: ErrorCode.DependencyTimeout,
+      headers: { [HttpHeader.RetryAfter]: String(RetryAfterSeconds.DependencyTimeout) },
     });
   });
 
@@ -90,9 +104,9 @@ describe('ResilientPatientsRepository', () => {
     expect(error).toBeInstanceOf(CircuitOpenError);
     expect(inner.list).toHaveBeenCalledTimes(3);
     expect(mapError(error)).toMatchObject({
-      status: 503,
-      errorCode: 'dependency_unavailable',
-      headers: { 'Retry-After': '10' },
+      status: HttpStatus.SERVICE_UNAVAILABLE,
+      errorCode: ErrorCode.DependencyUnavailable,
+      headers: { [HttpHeader.RetryAfter]: String(options.halfOpenMs / MS_PER_SECOND) },
     });
   });
 
