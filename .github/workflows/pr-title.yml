@@ -1,0 +1,31 @@
+# Rebase-merged pull requests keep their commits, but the title is what the PR list shows:
+# it follows the same Conventional Commits rules as commitlint.config.mjs.
+name: PR title
+
+on:
+  pull_request:
+    types: [opened, edited, reopened, synchronize]
+
+permissions:
+  pull-requests: read
+
+jobs:
+  conventional-title:
+    name: Conventional title
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: amannn/action-semantic-pull-request@v6
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        with:
+          scopes: |
+            api
+            web
+            contracts
+            db
+            docker
+            deploy
+            ci
+            deps
+          requireScope: false
