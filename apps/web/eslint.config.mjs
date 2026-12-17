@@ -7,5 +7,18 @@ export default defineConfig([
   ...nextVitals,
   ...nextTs,
   prettier,
+  {
+    // Vendored shadcn/tablecn code: kept as generated so updates stay diffable.
+    files: [
+      'src/components/ui/**',
+      'src/components/data-table/**',
+      'src/lib/data-table-*.ts',
+      'src/hooks/use-data-table.ts',
+    ],
+    rules: {
+      '@typescript-eslint/no-empty-object-type': 'off',
+      '@typescript-eslint/no-unused-vars': 'off',
+    },
+  },
   globalIgnores(['.next/**', 'out/**', 'build/**', 'next-env.d.ts']),
 ]);
