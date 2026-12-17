@@ -11,7 +11,7 @@ export function FaultsBadge() {
     <Popover>
       <PopoverTrigger
         openOnHover
-        className="inline-flex min-h-11 min-w-11 items-center justify-center rounded-md outline-none focus-visible:ring-3 focus-visible:ring-ring/50 md:min-h-0 md:min-w-0"
+        className="inline-flex min-h-11 min-w-11 items-center justify-center rounded-md outline-none focus-visible:ring-3 focus-visible:ring-ring md:min-h-0 md:min-w-0"
       >
         <Badge variant="warning">
           <ZapIcon aria-hidden />

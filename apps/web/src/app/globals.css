@@ -140,8 +140,13 @@
 }
 
 @layer base {
+  /* a11y: the full ring color, not ring/50, so focus outlines reach 3:1 in light and dark mode. */
   * {
-    @apply border-border outline-ring/50;
+    @apply border-border outline-ring;
+  }
+  /* Links have no focus style of their own: a solid 2 px ring, clear of the text. */
+  a:focus-visible {
+    @apply rounded-sm outline-2 outline-offset-2;
   }
   body {
     @apply bg-background text-foreground;

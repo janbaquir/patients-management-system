@@ -10,6 +10,26 @@ import {
   Loader2Icon,
 } from 'lucide-react';
 
+/**
+ * Owned edit: richColors in the app's tokens. Sonner's own palette puts toast text under 4.5:1;
+ * the token on a light tint of the popover stays above 5:1 in light and dark mode.
+ */
+const RICH_COLOR_TOKENS = {
+  success: '--success',
+  error: '--destructive',
+  info: '--info',
+  warning: '--warning',
+} as const;
+const RICH_BG_TINT = '10%';
+const RICH_BORDER_TINT = '25%';
+const richColorVars = Object.fromEntries(
+  Object.entries(RICH_COLOR_TOKENS).flatMap(([type, token]) => [
+    [`--${type}-text`, `var(${token})`],
+    [`--${type}-bg`, `color-mix(in oklab, var(${token}) ${RICH_BG_TINT}, var(--popover))`],
+    [`--${type}-border`, `color-mix(in oklab, var(${token}) ${RICH_BORDER_TINT}, var(--popover))`],
+  ]),
+);
+
 const Toaster = ({ ...props }: ToasterProps) => {
   const { theme = 'system' } = useTheme();
 
@@ -30,6 +50,7 @@ const Toaster = ({ ...props }: ToasterProps) => {
           '--normal-text': 'var(--popover-foreground)',
           '--normal-border': 'var(--border)',
           '--border-radius': 'var(--radius)',
+          ...richColorVars,
         } as React.CSSProperties
       }
       toastOptions={{
