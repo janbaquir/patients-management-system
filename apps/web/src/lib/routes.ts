@@ -33,3 +33,6 @@ export function loginUrl(next?: string, reason?: LoginReason): string {
   const query = params.toString();
   return query ? `${AppRoute.Login}?${query}` : AppRoute.Login;
 }
+
+/** Header set by proxy.ts so server components know the path to come back to after login. */
+export const PATHNAME_HEADER = 'x-pathname';

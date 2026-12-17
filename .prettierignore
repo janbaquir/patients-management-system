@@ -3,3 +3,4 @@ pnpm-lock.yaml
 **/.next/
 **/coverage/
 **/src/generated/
+**/next-env.d.ts
