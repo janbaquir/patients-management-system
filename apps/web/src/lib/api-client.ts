@@ -69,10 +69,30 @@ export interface RequestOptions<T> {
   schema: z.ZodType<T>;
 }
 
+/**
+ * AbortSignal.any, with a fallback for browsers that lack it (Safari < 17.4, Chrome < 116,
+ * Firefox < 124 are inside Next's default targets).
+ */
+function anySignal(signals: AbortSignal[]): AbortSignal {
+  if (typeof AbortSignal.any === 'function') return AbortSignal.any(signals);
+  const controller = new AbortController();
+  for (const signal of signals) {
+    if (signal.aborted) {
+      controller.abort(signal.reason);
+      break;
+    }
+    signal.addEventListener('abort', () => controller.abort(signal.reason), {
+      once: true,
+      signal: controller.signal,
+    });
+  }
+  return controller.signal;
+}
+
 /** fetch for the BFF: same origin, JSON in and out, problem+json errors, 10 s timeout. */
 export async function apiFetch<T>(path: string, options: RequestOptions<T>): Promise<T> {
   const timeout = AbortSignal.timeout(REQUEST_TIMEOUT_MS);
-  const signal = options.signal ? AbortSignal.any([options.signal, timeout]) : timeout;
+  const signal = options.signal ? anySignal([options.signal, timeout]) : timeout;
   let res: Response;
   try {
     res = await fetch(path, {

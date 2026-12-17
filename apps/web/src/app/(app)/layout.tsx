@@ -3,6 +3,7 @@ import { SessionExpiry } from '@/components/session-expiry';
 import { UserMenu } from '@/components/user-menu';
 import { getSession } from '@/lib/dal';
 import { env } from '@/lib/env';
+import { msUntilExpiry } from '@/lib/session';
 
 export default async function AppLayout({ children }: LayoutProps<'/'>) {
   // Display only: each page calls requireSession(), which is what protects it.
@@ -18,7 +19,7 @@ export default async function AppLayout({ children }: LayoutProps<'/'>) {
       <AppHeader showFaults={env().FAULTS_BADGE}>
         {'session' in result && <UserMenu session={result.session} />}
       </AppHeader>
-      {'session' in result && <SessionExpiry expiresAt={result.session.expiresAt} />}
+      {'session' in result && <SessionExpiry remainingMs={msUntilExpiry(result.session)} />}
       <main id="main" className="mx-auto w-full max-w-7xl flex-1 p-4 md:p-6">
         {children}
       </main>

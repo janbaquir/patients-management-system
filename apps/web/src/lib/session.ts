@@ -63,6 +63,9 @@ export function decodeSession(token: string, now = Date.now()): SessionResult {
   return { session: { token, userId, email, role, expiresAt } };
 }
 
+/** Time left on the token by the server's clock (the client's may be wrong). */
+export const msUntilExpiry = (session: Session, now = Date.now()) => session.expiresAt - now;
+
 export async function readSession(): Promise<SessionResult> {
   const token = (await cookies()).get(sessionCookieName())?.value;
   return token ? decodeSession(token) : { problem: SessionProblem.Missing };

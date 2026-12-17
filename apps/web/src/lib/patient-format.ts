@@ -15,14 +15,18 @@ export const formatDob = (isoDate: string) => dobFormat.format(new Date(isoDate)
 export const formatTimestamp = (isoDateTime: string) =>
   timestampFormat.format(new Date(isoDateTime));
 
-/** Whole years between a date of birth and today (UTC), birthday not yet reached → one less. */
+/**
+ * Whole years between a date of birth and the viewer's local today, birthday not yet reached →
+ * one less. The dob is a calendar date (its UTC parts); today is the viewer's calendar date, so
+ * a baby born "today" east of UTC is 0, not -1.
+ */
 export function ageInYears(isoDate: string, today = new Date()): number {
   const dob = new Date(isoDate);
   const months =
-    (today.getUTCFullYear() - dob.getUTCFullYear()) * MONTHS_PER_YEAR +
-    (today.getUTCMonth() - dob.getUTCMonth());
-  const birthdayPending = today.getUTCDate() < dob.getUTCDate() ? 1 : 0;
-  return Math.floor((months - birthdayPending) / MONTHS_PER_YEAR);
+    (today.getFullYear() - dob.getUTCFullYear()) * MONTHS_PER_YEAR +
+    (today.getMonth() - dob.getUTCMonth());
+  const birthdayPending = today.getDate() < dob.getUTCDate() ? 1 : 0;
+  return Math.max(0, Math.floor((months - birthdayPending) / MONTHS_PER_YEAR));
 }
 
 /** "+14155550123" → "+1 415 555 0123"; anything unparseable is shown as stored. */
