@@ -2,7 +2,9 @@
 # ACME_DIRECTORY and ACME_STATE_DIR, so NGINX's own $variables stay as they are.
 # Container ports: Compose publishes 80 as 9080, 443 as 9443 and 8080 as 127.0.0.1:9081.
 
-resolver 127.0.0.11 valid=10s ipv6=off;   # Docker DNS: follows web's IP and resolves the ACME directory
+# Docker DNS: follows web's IP and resolves the ACME directory. A short validity: after a release
+# recreates web, NGINX keeps the old address (502s) until it looks the name up again.
+resolver 127.0.0.11 valid=2s ipv6=off;
 # While web is being recreated its name is unknown and Docker forwards the query upstream; without
 # this a lookup can hang for the default 30 s and keep NGINX on the old address that long.
 resolver_timeout 5s;

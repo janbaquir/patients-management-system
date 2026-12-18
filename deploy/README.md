@@ -71,4 +71,4 @@ rollback   → Actions › Deploy › Run workflow with an earlier commit: promo
 
 ## Limits of a bare-IP deployment
 
-There is no domain, so no HSTS (browsers ignore it for IP addresses) and no CDN. The certificate lasts about six days and renews itself, which `tls-check.sh` and an external uptime monitor on `/api/health/ready` watch. One VM is one point of failure; the same Compose file runs unchanged on a cloud VM, where a load balancer and managed PostgreSQL would be the next steps.
+There is no domain, so no HSTS (browsers ignore it for IP addresses) and no CDN. The certificate lasts about six days and renews itself, which `tls-check.sh` and an external uptime monitor on `/api/health/ready` watch. A release recreates `web` in place, so app requests can get a 502 for about ten seconds while the new container starts; zero-downtime releases would need a second `web` and a switch-over. One VM is one point of failure; the same Compose file runs unchanged on a cloud VM, where a load balancer and managed PostgreSQL would be the next steps.

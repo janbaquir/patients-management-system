@@ -71,7 +71,8 @@ services:
       retries: 6
       start_period: 10s
     # Wait for web on first boot only. No `restart: true`: Compose would stop NGINX each time a
-    # release recreates web. NGINX re-resolves web itself (resolver valid=10s, `server ... resolve`).
+    # release recreates web. NGINX stays up (TLS, connections) and re-resolves web itself (resolver
+    # valid=2s, `server ... resolve`), but app requests get 502 until the new web is up: ~10 s.
     depends_on:
       web:
         condition: service_healthy
