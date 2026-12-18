@@ -1,6 +1,6 @@
 # Patients Management System
 
-[![CI](https://github.com/janbaquir/patients-management-system/actions/workflows/ci.yml/badge.svg)](https://github.com/janbaquir/patients-management-system/actions/workflows/ci.yml)
+[![Deploy](https://github.com/janbaquir/patients-management-system/actions/workflows/deploy.yml/badge.svg?branch=main)](https://github.com/janbaquir/patients-management-system/actions/workflows/deploy.yml)
 
 A NestJS API (JWT auth, role-based access, a deliberately flaky data layer) and a Next.js web app that reaches it through its own backend-for-frontend.
 

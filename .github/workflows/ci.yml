@@ -1,11 +1,9 @@
-# Checks every pull request and every push to main. deploy.yml also runs it (workflow_call) as the
-# gate before it builds images, so nothing ships without the checks a pull request gets.
+# Checks every pull request. On main it runs only inside deploy.yml (workflow_call), as the gate
+# before the images are built: a push to main runs the checks once, and nothing ships without them.
 name: CI
 
 on:
   pull_request:
-  push:
-    branches: [main]
   workflow_call:
 
 concurrency:
