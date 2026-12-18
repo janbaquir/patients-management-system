@@ -110,3 +110,6 @@ The core (everything above) took 3 h 38 min, from creating the repository to thi
 - The login limit and the circuit breaker are in memory, so they are per API instance.
 - The session cookie holds the API token signed but not encrypted: users can read their own email and role from it.
 - The live site has no domain, so its certificate names the IP. Browsers ignore HSTS for an IP, so only the HTTP-to-HTTPS redirect protects a first visit typed as `http://`.
+- The Content Security Policy covers framing, `base-uri`, forms and plugins. It has no nonce-based `script-src`: React escapes output and the app renders no raw HTML.
+- The API connects to Postgres with the same role that runs the migrations (a superuser here). A role limited to reading and writing rows is the next step.
+- Backups stay on the same VM disk as the database; there is no off-host copy.
