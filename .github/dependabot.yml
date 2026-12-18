@@ -12,9 +12,12 @@ updates:
     commit-message:
       prefix: chore(deps)
     ignore:
-      # The toolchain is pinned (Node 24, TypeScript ~6.0): majors move only with it, by hand.
+      # The toolchain is pinned (Node 24, TypeScript ~6.0, Prisma exactly 7.10.1). TypeScript and
+      # Prisma move only with it, by hand; Node's types follow Node 24 minors.
       - dependency-name: typescript
-        update-types: [version-update:semver-major]
+        update-types: [version-update:semver-major, version-update:semver-minor]
+      - dependency-name: prisma
+      - dependency-name: '@prisma/*'
       - dependency-name: '@types/node'
         update-types: [version-update:semver-major]
 
