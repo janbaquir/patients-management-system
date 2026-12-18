@@ -1,5 +1,12 @@
 import 'server-only';
-import { type ErrorCode, HttpHeader, MediaType, type Problem, ProblemType } from '@pms/contracts';
+import {
+  CacheDirective,
+  type ErrorCode,
+  HttpHeader,
+  MediaType,
+  type Problem,
+  ProblemType,
+} from '@pms/contracts';
 import { STATUS_CODES } from 'node:http';
 import { NextResponse } from 'next/server';
 import type { HttpStatus } from '@/lib/http-status';
@@ -24,5 +31,6 @@ export function problem(
   };
   const res = NextResponse.json(body, { status, headers });
   res.headers.set(HttpHeader.ContentType, MediaType.ProblemJson);
+  res.headers.set(HttpHeader.CacheControl, CacheDirective.NoStore);
   return res;
 }
