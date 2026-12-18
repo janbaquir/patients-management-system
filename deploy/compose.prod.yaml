@@ -10,6 +10,8 @@ x-logging: &logging
 
 services:
   db:
+    # Pinned by digest like NGINX: a rebuilt 18-alpine tag can't slip in on the next pull.
+    image: postgres:18-alpine@sha256:8b91ad9fee480dd9c050dd82285299bd6922db2a7cf19afb00fdb936ec561ce5
     ports: !reset []
     stop_grace_period: 30s
     logging: *logging
@@ -24,6 +26,11 @@ services:
   seed:
     image: ${API_IMAGE:-pms-prod-api:local}
     profiles: [setup]
+    # Not on migrate: `run --rm seed` would also start migrate and leave its container behind.
+    # Run migrate first (deploy/README.md).
+    depends_on: !override
+      db:
+        condition: service_healthy
     logging: *logging
 
   api:
