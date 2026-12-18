@@ -63,10 +63,11 @@ services:
       timeout: 3s
       retries: 6
       start_period: 10s
+    # Wait for web on first boot only. No `restart: true`: Compose would stop NGINX each time a
+    # release recreates web. NGINX re-resolves web itself (resolver valid=10s, `server ... resolve`).
     depends_on:
       web:
         condition: service_healthy
-        restart: true
     restart: unless-stopped
     logging: *logging
 
