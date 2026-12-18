@@ -47,3 +47,7 @@ updates:
     ignore:
       # Our own images: Dependabot would read their sha-<40> tags as versions.
       - dependency-name: ghcr.io/janbaquir/pms-*
+      # A new PostgreSQL major refuses the old data directory, so the database (and the app behind
+      # it) would not start. Majors need pg_upgrade or a dump and restore, done by hand.
+      - dependency-name: postgres
+        update-types: [version-update:semver-major]
