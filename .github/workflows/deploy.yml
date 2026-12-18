@@ -111,11 +111,20 @@ jobs:
         id: pick
         env:
           INPUT_SHA: ${{ inputs.sha }}
+          GH_TOKEN: ${{ github.token }}
         run: |
           sha="${INPUT_SHA:-$GITHUB_SHA}"
           if ! printf '%s' "$sha" | grep -Eq '^[0-9a-f]{40}$'; then
             echo "::error::Not a full 40-character commit SHA: $sha"
             exit 1
+          fi
+          # An approval can come late: never let an older push overwrite a newer release.
+          if [ "$GITHUB_EVENT_NAME" = push ]; then
+            head=$(gh api "repos/$GITHUB_REPOSITORY/commits/$GITHUB_REF_NAME" --jq .sha)
+            if [ "$head" != "$sha" ]; then
+              echo "::error::$sha is no longer the head of $GITHUB_REF_NAME ($head is). Not promoting. To promote an older build, use Run workflow with its sha."
+              exit 1
+            fi
           fi
           echo "sha=$sha" >> "$GITHUB_OUTPUT"
       - uses: docker/setup-buildx-action@v4

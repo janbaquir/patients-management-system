@@ -47,7 +47,7 @@ rollback   → Actions › Deploy › Run workflow with an earlier commit: promo
 
 ## Everyday use
 
-- **Release:** merge a pull request, then approve the waiting deployment in Actions. The VM picks it up within a minute; the run turns green when the server reports the new commit. Logs: `~/deploy/logs/deploy.log`.
+- **Release:** merge a pull request, then approve the waiting deployment in Actions. The VM picks it up within a minute; the run turns green when the server reports the new commit. A run approved after a newer merge refuses to promote; approve the newest one. Logs: `~/deploy/logs/deploy.log`.
 - **Roll back:** Actions › Deploy › Run workflow, with the commit SHA of an earlier build on `main`. Images are rolled back, not the schema, so migrations stay additive; the pre-deploy dump in `~/deploy/backups` is the way back for data.
 - **Retry a failed build:** the poller skips a build that failed once. Delete `~/deploy/state/failed-web` to try it again.
 - **Change `compose.yaml`, `deploy/` or NGINX:** the poller ships images, not files. On the VM, `flock /tmp/pms-deploy.lock bash`, then `git pull --ff-only && deploy/dcp.sh up -d --wait` (add `--force-recreate --no-deps nginx` for NGINX files, which are bind mounts). Never `--build` once `.env.prod` names digests.
