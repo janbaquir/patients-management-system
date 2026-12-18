@@ -151,7 +151,8 @@ describe('GET /patients and GET /patients/:id', () => {
     const res = await request(app.getHttpServer())
       .get(patientPath('11111111-1111-1111-1111-111111111111'))
       .set(auth)
-      .expect(HttpStatus.NOT_FOUND);
+      .expect(HttpStatus.NOT_FOUND)
+      .expect(HttpHeader.CacheControl, CacheDirective.NoStore);
     expect(res.body).toMatchObject({ errorCode: ErrorCode.NotFound });
   });
 

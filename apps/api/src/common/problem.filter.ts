@@ -1,5 +1,12 @@
 import { type ArgumentsHost, Catch, type ExceptionFilter, HttpStatus } from '@nestjs/common';
-import { ErrorCode, MediaType, type Problem, ProblemType } from '@pms/contracts';
+import {
+  CacheDirective,
+  ErrorCode,
+  HttpHeader,
+  MediaType,
+  type Problem,
+  ProblemType,
+} from '@pms/contracts';
 import type { Request, Response } from 'express';
 import { STATUS_CODES } from 'node:http';
 import { InjectPinoLogger, PinoLogger } from 'nestjs-pino';
@@ -66,6 +73,8 @@ export class ProblemFilter implements ExceptionFilter {
       requestId,
       ...(mapped.errors ? { errors: mapped.errors } : {}),
     };
+    // Thrown errors skip the handlers' @Header, and a problem can echo request details: never cache.
+    res.setHeader(HttpHeader.CacheControl, CacheDirective.NoStore);
     for (const [name, value] of Object.entries(mapped.headers ?? {})) res.setHeader(name, value);
     res.status(mapped.status).type(MediaType.ProblemJson).json(body);
   }

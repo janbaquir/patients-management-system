@@ -1,5 +1,13 @@
 import { Controller, Get, HttpStatus, Post } from '@nestjs/common';
-import { ApiPath, AuthScheme, ErrorCode, HttpHeader, Permission, Role } from '@pms/contracts';
+import {
+  ApiPath,
+  AuthScheme,
+  CacheDirective,
+  ErrorCode,
+  HttpHeader,
+  Permission,
+  Role,
+} from '@pms/contracts';
 import type { NestExpressApplication } from '@nestjs/platform-express';
 import request from 'supertest';
 import { type Actor, CurrentUser, RequirePermission } from '../src/auth/decorators.js';
@@ -49,6 +57,7 @@ describe('authentication and permission guards', () => {
     const res = await get('/probe/read', headers).expect(HttpStatus.UNAUTHORIZED);
     expect(res.body).toMatchObject({ errorCode: ErrorCode.MissingCredentials });
     expect(res.headers[HttpHeader.WwwAuthenticate]).toBe('Bearer realm="pms"');
+    expect(res.headers[HttpHeader.CacheControl]).toBe(CacheDirective.NoStore);
   });
 
   const admin = tokenFor(Role.Admin);
