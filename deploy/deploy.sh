@@ -32,9 +32,12 @@ set_images() {
 smoke() { curl -fsS -o /dev/null --retry 10 --retry-delay 2 --retry-all-errors "$smoke_url"; }
 # The app services only (migrate and seed run only when named). --no-deps leaves db alone.
 up_app() { "$dcp" up -d --wait --no-deps api web nginx; }
+# --no-recreate: by default `run` recreates a db whose config changed in the checkout, which would
+# restart the database mid-release. db config changes go through the runbook's planned step.
+migrate() { "$dcp" run --rm --no-recreate migrate; }
 # Explicit && chains: set -e doesn't apply inside a function called as an if condition.
 run_pair() {
-  set_images "$1" "$2" && "$dcp" pull --quiet api web && "$dcp" run --rm migrate && up_app && smoke
+  set_images "$1" "$2" && "$dcp" pull --quiet api web && migrate && up_app && smoke
 }
 
 log "deploying api $1, web $2"
